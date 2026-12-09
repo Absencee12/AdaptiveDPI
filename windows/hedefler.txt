@@ -1,4 +1,4 @@
-# GoodbyeDPI Turkiye - hedef listesi
+# AdaptiveDPI - hedef listesi
 #
 # Otomatik baslatici (oto_baslat.cmd) ve tani araci (tani.cmd) bu dosyayi kullanir.
 # Erismek istediginiz bir servis engelliyse kendi grubunu ekleyebilirsiniz.

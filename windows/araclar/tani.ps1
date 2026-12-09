@@ -1,4 +1,4 @@
-# GoodbyeDPI Turkiye - ag tani araci
+# AdaptiveDPI - ag tani araci
 # Yonetici yetkisi GEREKMEZ. Hicbir ayari degistirmez; yalnizca okur ve test eder.
 # Rapor ekrana yazilir ve tani_rapor.txt dosyasina kaydedilir.
 
@@ -8,7 +8,7 @@ $rapor = New-Object System.Collections.Generic.List[string]
 function Out-Rapor([string]$s = '', [string]$Renk = 'Gray') { $rapor.Add($s); Write-Host $s -ForegroundColor $Renk }
 function Out-Baslik([string]$s) { Out-Rapor ''; Out-Rapor "=== $s ===" 'White' }
 
-Out-Rapor "GoodbyeDPI tani raporu - $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+Out-Rapor "AdaptiveDPI tani raporu - $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
 try { $hedef = Read-GdpiHedefler } catch { Out-Rapor "HATA: $($_.Exception.Message)" 'Red'; exit 1 }
 $adlar = @($hedef.Testler | ForEach-Object { $_.Ad })
 $oneriler = New-Object System.Collections.Generic.List[string]

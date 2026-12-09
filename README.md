@@ -1,184 +1,123 @@
+# AdaptiveDPI
+
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)](#)
-[![Downloads](https://img.shields.io/github/downloads/cagritaskn/GoodbyeDPI-Turkey/total.svg)](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-lightgrey.svg)](#gereksinimler)
+[![Durum](https://img.shields.io/badge/Durum-deneysel-orange.svg)](#durum-ve-yol-haritası)
 
-> **macOS desteği:** Bu fork artık macOS'ta da çalışır (Intel ve Apple Silicon).
-> Hızlı başlangıç için **[`macOS Kullanıcıları İçin`](https://github.com/cagritaskn/GoodbyeDPI-Turkey#macos-kullan%C4%B1c%C4%B1lar%C4%B1-i%CC%87%C3%A7in)** başlığını ziyaret edebilirsiniz.
+**Bulunduğunuz ağı ölçerek kendini ona göre ayarlayan, resmi olmayan bir [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI) fork'u.**
 
-> Detaylı kurulum ve kullanım talimatları için **[`macos/README.md`](macos/README.md)** dosyasına bakın.
+AdaptiveDPI, [GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey)'in üzerine kurulu bir katmandır. Hangi betiğin, hangi modun, hangi DNS'in işe yarayacağını tahmin etmenizi istemez: bunları bulunduğunuz ağda **ölçer**, engelleri açan ve hiçbir şeyi bozmayan ayarı seçer, bir sonraki sefere hatırlar.
 
+Özellikle yurt, kampüs, kafe ve iş yeri gibi **toplu ağlar** düşünülerek tasarlanmıştır.
 
-# SplitWire-Turkey Hakkında Önemli Not (29.07.2025)
->
-> [!IMPORTANT]
-> Bazı kullanıcılar Discord'a erişmekte veya diğer web sitelerindeki bazı içeriklerin yüklenmemesi hakkında geri bildirimde bulunduğundan farklı metotlarla ancak aynı işlev ile çalışan **[SplitWire-Turkey](https://github.com/cagritaskn/SplitWire-Turkey)** uygulamasını yayınladık. GoodbyeDPI'ı kaldırdıktan sonra ([GoodbyeDPI-Turkey Doğru Şekilde Kaldırma Rehberi](https://github.com/cagritaskn/GoodbyeDPI-Turkey/blob/master/REVERT.md)) **[bu aracımızı](https://github.com/cagritaskn/SplitWire-Turkey)** kullanmayı deneyebilirsiniz.
+---
 
-# Kaspersky Antivirüsü Hakkında Önemli Not (13.01.2025)
->
-> [!CAUTION]
-> Kaspersky isimli antivirüs yazılımı Rus hükümetiyle olan anlaşmasından dolayı GoodbyeDPI'ın çalışmasına engel olmaktadır. Kaspersky isimli yazılımı kullanıyorsanız, kullandıysanız veya devre dışı halde bile olsa bilgisayarınızda bulunuyorsa lütfen tamamen kaldırın. Bunu yapmadığınız taktirde GoodbyeDPI çok yüksek ihtimalle çalışmayacaktır. Kaspersky yerine alternatif antivirüs yazılımları tercih edebilir ya da Windows Defender kullanabilirsiniz. (Windows Defender 2025 yılı itibariyle kötü amaçlı yazılım ve siteleri engellemekte son derece yeterlidir.)
-Kaspersky'i GoodbyeDPI ZIP dosyasının indirme işlemi sırasında devre dışı bırakmanız, indirdikten sonra dışlamalara eklemeniz veya devre dışı bırakmanız sorunu çözmeyecektir. GoodbyeDPI'ı doğru şekilde kullanabilmek için Kaspersky isimli antivirüs yazılımından bir şekilde kurtulmalısınız.
+## Neden?
 
-## Özet​
+GoodbyeDPI güçlü bir araçtır ama doğru ayar ağdan ağa değişir. Yanlış ayar yalnızca "çalışmamak"la kalmaz, başka şeyleri de bozabilir. Gerçek bir ağda yaptığımız ölçümlerde:
 
-Bu proje Discord ve diğer engelli site ve uygulamalara VPN'siz ve internet hızında yavaşlama olmadan girmek için GoodbyeDPI'ın düzenlenmiş bir versiyonudur.
+- **DNS sunucusu sessizce bozabiliyor.** Yaygın kullanılan bir DNS, bir oyunun görsel sunucusunu yarım çözüyordu: site açılıyor, görseller gelmiyordu.
+- **Bir mod bir şeyi açarken başka bir şeyi bozabiliyor.** Sık önerilen `-9` modu bir servisi kısmen açtı, engelli bile olmayan Discord'u ise tamamen bozdu.
+- **Doğru ayar sunucunun uzaklığına bağlı.** `--set-ttl 5` uzaktaki sunucularda çalıştı, ağın içindeki 5 adım (hop) uzaklıktaki bir CDN sunucusunda ise bağlantıyı bozdu. O ağda yalnızca `--set-ttl 3` her yerde çalıştı.
+- **Aynı adres farklı zamanlarda farklı sunuculara gidiyor.** CDN'ler aynı ada, sorulan DNS sunucusuna ve zamana göre farklı IP'ler veriyor.
 
-## GoodbyeDPI — Derin Paket İnceleme (DPI) atlatma aracı (Türkiye versiyonu)
+Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerinize ölçerek yapar.
 
-Bu uygulama, Türkiye'de bazı internet servis sağlayıcılarının DNS değişikliğine izin vermemesi sebebiyle, bu durumu bertaraf etmek için asıl proje olan [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI)'ın düzenlenmiş bir versiyonudur.
-Bu yazılım, birçok ISS'da (İnternet Servis Sağlayıcısı) bulunan ve belirli web sitelerine erişimi engelleyen "Derin Paket İnceleme" (DPI) sistemlerini atlatmak için tasarlanmıştır.
-Optik ayırıcı veya port yansıtma (Pasif DPI) kullanarak bağlanan ve herhangi bir veriyi engellemeyen, ancak istenen hedeften daha hızlı yanıt veren DPI'yi ve sıralı olarak bağlanan Aktif DPI'yi işler. Bu uygulama kesinlikle bir VPN değildir ve oyunlarda/genel internet kullanımında bir hız değişikliğine sebep olmayacaktır.
+## Nasıl çalışır?
 
-> [!NOTE]
-> Windows 7, 8, 8.1, 10 veya 11 işletim sistemlerinde **yönetici olarak çalıştırmanız** mecburidir.
+`oto_baslat.cmd` çalıştırıldığında:
 
-## Virüs & Veri Sızıntısı & Bitcoin Mining
+1. **Ön kontrol:** İnternet var mı, yoksa ağın giriş sayfası (captive portal) mı açık? Çakışan bir GoodbyeDPI hizmeti kurulu mu?
+2. **Ağı tanıma:** Ağ adı ve ağ geçidinin MAC adresinden bir parmak izi çıkarılır. Bu ağ daha önce görüldüyse kayıtlı ayar önce denenir (birkaç saniye).
+3. **DNS seçimi:** Aday sunuculara (OpenDNS, Yandex; standart dışı portlarda) [`hedefler.txt`](windows/hedefler.txt)'deki tüm adresler sorulur. Yolda yakalanan portlar elenir; sahte, eksik veya özel IP dönen cevaplar reddedilir.
+4. **Ölçüm:** GoodbyeDPI kapalıyken her adrese, farklı DNS sunucularından gelen en fazla 4 IP üzerinden aynı anda TLS bağlantısı kurulur. Hangi adreslerin gerçekten engelli olduğu böyle bulunur.
+5. **Modları puanlama:** Modlar riske göre sırayla denenir (önce TTL'siz, sonra otomatik TTL, en son küçükten büyüğe sabit TTL). Engelli bir adresi açmak puan kazandırır; önceden açık bir adresi bozmak ağır ceza getirir. Hiçbir şeyi bozmadan her şeyi açan ilk mod seçilir.
+6. **Kayıt:** Seçilen ayar bu ağ için saklanır; açılan ve hâlâ engelli kalan adresler gösterilir.
 
-Program açık kaynak kodlu olduğundan tüm kodu görüp inceleyebilirsiniz. Bazı kullanıcılar VirusTotal'de false positive bildirimi yapsa da bu ``WinDivert.dll`` ve ``WinDivert64.sys`` dosyalarının fonksiyonlarından dolayı bu şekilde yanlış bir sonuç verebiliyor (bu dosyalar sistemi etkiler). Bu .dll ve .sys dosyaları da açık kaynak kodludur ve incelenebilir, yani tamamen temizdir. İstemeyen ve güvenmeyen kullanıcılar kullanmak zorunda değildir, herkesin kendi seçimidir.
-Dilerseniz tüm klasörü ya da .zip dosyasını [VirusTotal](https://www.virustotal.com/gui/home/upload) gibi bir sitede taratıp sonuçları inceleyebilirsiniz.
-> [!NOTE]
-> **[VirusTotal sonuçlarında](https://www.virustotal.com/gui/file/3ca863444ce065361b1152e1dddae1147962fc78b90c17ff346efbb35bd146ee)** 73 adet antivirüs progamı içerisinde (bağlantıyla yönlendirileceğiniz sayfada 66 adet antivirüs programı bulunmakta çünkü bazıları ``.zip`` dosyalarını online taramayı desteklememekte) yalnızca Kaspersky isimli uygulama bu yazılımın zararlı olduğunu söylemektedir ancak bu hatalı bir uyarıdır (yukarıdaki uyarıyı okuyunuz). **Dolayısıyla Kaspersky kullanıyorsanız ya devre dışı bırakmanız ya da antivirüs programınızı değiştirmeniz önerilir.**
+### Güvenli varsayılanlar
 
-> [!IMPORTANT]
-> WinDivert dosyalarının açıklamalarında ya da silmeye çalışırken karşılaşacağınız Bitcoin adresi sizi korkutmasın.
-WinDivert açık kaynaklı bir Windows Paket İnceleme-Değiştirme aracı kütüphanesidir. Bu kütüphanenin sahibi [basil00](https://github.com/basil00) isminde bir geliştiricidir. Bu geliştirici tamamen ücretsiz ve açık kaynak kodlu şekilde bu kütüphaneyi [Github - Windivert](https://github.com/basil00/WinDivert) isimli Github repository'sinde paylaşmaktadır.
-Bu geliştirici tamamen ücretsiz şekilde yayınladığı bu kütüphaneden hiçbir gelir elde etmemekte ancak kendisine gelecek bağışları da kabul etmektedir. Bağış yapılacak adres ise .dll ve .sys dosyalarının açıklamalarında bulunuyor. Yani gördüğünüz Bitcoin yazısı ve yanındaki karmaşık sayılar ve harflerden oluşan adres WinDivert kütüphanesinin geliştiricisi olan basil00'a ait bağış yapabileceğiniz **Bitcoin cüzdan adresidir.** Bu adresi resmi sitesinde de paylaşıyor, [bu da bağış sayfasının linki](https://reqrypt.org/donate.html).
+- **Yalnızca listedeki sitelere müdahale:** GoodbyeDPI yalnızca `hedefler.txt`'deki alan adlarına uygulanır (`--blacklist`). Okulun giriş sayfası, kurum servisleri ve VPN'ler etkilenmez.
+  > Bu, upstream'den farklı bir davranıştır: listede olmayan engelli bir site açılmaz. Listeye ekleyin ya da `-TumTrafik` ile eski davranışa dönün.
+- **QUIC engelleme (`-q`):** Uygulamalar GoodbyeDPI'ın işleyebildiği TCP'ye düşer.
+- **Geri dönüş:** Hiçbir ayar çalışmazsa önceki GoodbyeDPI aynen geri başlatılır.
+- **Okunabilir kod:** Her şey PowerShell ve batch ile yazılmıştır; derlenmiş ek bir dosya yoktur.
 
-## GoodbyeDPI'ı Kullanmak
+## Gereksinimler
 
-GoodbyeDPI'ın Türkiye fork'unu kullanmak için iki yöntem bulunmaktadır.
+- Windows 10 veya 11 (Windows PowerShell 5.1 hazır gelir)
+- Yönetici yetkisi (`oto_baslat.cmd` bunu kendisi ister)
+- GoodbyeDPI ve WinDivert ikili dosyaları (aşağıya bakın)
 
-- Hizmet kurarak kullanma: Yalnızca bir kez hizmeti kurup ardından elle herhangi bir şey çalıştırmaya gerek kalmaksızın bilgisayarınız her yeniden başlatıldığında otomatik olarak çalışır.
-- Batch dosyası ile kullanma: batch dosyası ile kullanmada her defasında elle batch dosyasını başlatarak kullanmanız gerekir (batch penceresi kapatıldığında GoodbyeDPI kullanımına son verilir).
+## Kurulum
 
-> [!NOTE]
-> İndirdiğiniz ZIP dosyasını çıkarttığınız konumdan taşımayın. Kurulacak hizmet .cmd dosyasını çalıştırdığınız dosya yolunu kullanacağından eğer dosyaları taşırsanız hizmet çalışmayacaktır. (Tavsiyem sizi rahatsız etmeyecek bir konuma ZIP dosyasını çıkarmanız ve dosyaları orada saklamanız. Örneğin, ``C:\GoodbyeDPI\``.)
+> Henüz hazır bir AdaptiveDPI paketi yok. Şimdilik GoodbyeDPI-Turkey paketinin üzerine kurulur.
 
-## Hizmet Kurarak Kullanma (Windows başlatılırken otomatik olarak çalıştırılır)
+1. [GoodbyeDPI-Turkey sürümler sayfasından](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases) ZIP dosyasını indirip kalıcı bir klasöre çıkarın (ör. `C:\AdaptiveDPI`). OneDrive/Masaüstü gibi senkronize edilen klasörlerden kaçının.
+2. Bu repodaki [`windows/`](windows/) klasöründen şunları aynı klasöre kopyalayın:
+   - `oto_baslat.cmd`, `tani.cmd`, `hedefler.txt`
+   - `araclar/` klasörü
+3. Sonuç olarak `x86_64\goodbyedpi.exe` ile `oto_baslat.cmd` aynı klasörde olmalıdır.
 
-GoodbyeDPI Türkiye versiyonunu hizmet kurarak kullanmak için:
+## Kullanım
 
-- [goodbyedpi-0.2.3rc3-turkey.zip](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases/download/release-0.2.3rc3-turkey/goodbyedpi-0.2.3rc3-turkey.zip) dosyasını bilgisayarınıza indirin.
-- ZIP dosyasını herhangi bir dizine çıkarın.
-- Çıkartılan dosyalardan ``service_install_dnsredir_turkey.cmd`` dosyasına sağ tıklayarak ``Yönetici Olarak Çalıştır`` seçeneğini seçin.
-- Açılan konsol penceresinde herhangi bir tuşuna basın.
-- Pencere, hizmet kurulduğunda otomatik olarak kapanacak ve hizmet de otomatik olarak başlayacaktır.
+| Dosya | Ne yapar | Yönetici |
+|---|---|---|
+| `oto_baslat.cmd` | Ağı ölçer, uygun ayarla GoodbyeDPI'ı başlatır. Pencere kapatılınca GoodbyeDPI durur. | Gerekir (kendisi ister) |
+| `tani.cmd` | Hiçbir şeyi değiştirmeden ağ raporu üretir: hangi DNS bozuk, hangi port yakalanıyor, hangi adres hangi IP'de neden engelli (SNI / IP / sahte sertifika). Sonuç `tani_rapor.txt`'ye yazılır. | Gerekmez |
 
-> [!NOTE]
-> Bu işlem bilgisayarınıza GoodbyeDPI hizmetini kuracaktır. GoodbyeDPI hizmetini bilgisayarınızdan kaldırmak için çıkarttığınız dosyalar içerisindeki ``service_remove.cmd`` dosyasını yönetici olarak çalıştırmanız gerekmektedir.
+`oto_baslat.cmd` parametreleri (komut satırından):
 
-## Batch Dosyası İle Kullanma (Tek seferlik, pencere kapatıldığında sona erecek şekilde)
+| Parametre | Anlamı |
+|---|---|
+| `-Yeniden` | Kayıtlı ağ profilini yok sayar, tüm modları baştan dener |
+| `-TumTrafik` | Atlatmayı tüm trafiğe uygular (blacklist kapalı) |
+| `-PortalAtla` | Giriş sayfası (captive portal) kontrolünü atlar |
+| `-DryRun` | Hiçbir şeyi başlatmadan DNS seçimini ve mevcut durumu gösterir |
 
-GoodbyeDPI Türkiye fork'unu batch dosyasını çalıştırarak kullanmak için **(Bir komut penceresi açılır ve uygulama çalışmaya başlar, bu pencere kapatıldığında çalışmaya son verilir)** :
+Ayrıntılı günlük `oto_baslat.log` dosyasına, ağ profilleri `C:\ProgramData\AdaptiveDPI\profiller\` altına yazılır.
 
-- [goodbyedpi-0.2.3rc3-turkey.zip](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases/download/release-0.2.3rc3-turkey/goodbyedpi-0.2.3rc3-turkey.zip) dosyasını bilgisayarınıza indirin.
-- ZIP dosyasını herhangi bir dizine çıkarın.
-- Çıkartılan dosyalardan ``turkey_dnsredir.cmd`` dosyasına sağ tıklayarak ``Yönetici Olarak Çalıştır`` seçeneğini seçin.
+> Kalıcı (Windows açılışında otomatik) kurulum henüz AdaptiveDPI'da yok; bunun için şimdilik GoodbyeDPI-Turkey'in `service_install_*.cmd` betiklerini kullanabilirsiniz ([eski rehber](docs/GoodbyeDPI-Turkey-README.md)).
 
-> [!NOTE]
-> ``turkey_dnsredir.cmd`` dosyasını yönetici olarak çalıştırdığınızda GoodbyeDPI aktif olacaktır. Ancak bu yöntemle çalıştırıldığında hem bilgisayarınız yeniden başlatıldığında GoodbyeDPI'ı elle açmanız gerekecek, hem de ``turkey_dnsredir.cmd`` ile açılan pencere kapatıldığında GoodbyeDPI deaktive olacaktır.
+## Kendi servisinizi eklemek
 
-## GoodbyeDPI'ı Kaldırmak ve DNS Ayarlarını Eski Haline Getirmek
+[`windows/hedefler.txt`](windows/hedefler.txt) düz bir metin dosyasıdır:
 
-GoodbyeDPI'ı tamamen kapatmak ve silmek, bununla birlikte DNS atamasını kaldırmak için **[bu rehberi](https://github.com/cagritaskn/GoodbyeDPI-Turkey/blob/master/REVERT.md)** takip edebilirsiniz.
-
-## macOS Kullanıcıları İçin
-
-> [!NOTE]
-> macOS'ta WinDivert sürücüsü olmadığı için Windows kodu aynen çalışmaz.
-> Bu depo macOS tarafında **byedpi (`ciadpi`)** isimli, aynı DPI atlatma
-> tekniklerini kullanan ancak userspace bir SOCKS5 proxy olarak çalışan
-> aracı sarmalar. `--set-ttl` / `--auto-ttl` gibi sahte-paket+düşük-TTL
-> tabanlı yöntemler macOS'ta tam olarak desteklenmez; bunun yerine TLS
-> ClientHello bölme, ters sıralı segment gönderme, TLS kayıt bölme ve
-> HTTP başlık karıştırma kombinasyonları kullanılır. Detaylar ve tam
-> Windows ↔ macOS yöntem eşlemesi için **[`macos/README.md`](macos/README.md)**.
-
-macOS kullanıcıları için özet:
-
-```bash
-# 1. Tek seferlik kurulum
-git clone https://github.com/cagritaskn/GoodbyeDPI-Turkey.git
-cd GoodbyeDPI-Turkey
-./macos/build.sh                                            # ciadpi'yi derler
-
-# 2. Tek seferlik kullanım (Ctrl-C ile çıkınca ayarlar otomatik geri alınır)
-sudo ./macos/scripts/turkey_dnsredir.sh
-
-# 3. Hizmet olarak kurma (her açılışta otomatik başlar)
-sudo ./macos/scripts/service_install_dnsredir_turkey.sh
-
-# 4. Hizmeti kaldırma + ağ ayarlarını eski haline döndürme
-sudo ./macos/scripts/service_remove.sh
+```ini
+[Servis Adı]
+ornek.com            # test edilir ve atlatma listesine eklenir
+cdn.ornek-cdn.net    # site açılıp görseller/medya gelmiyorsa CDN adreslerini de ekleyin
+*.ornek.com          # test edilmez; ornek.com ve tüm alt alan adları listeye eklenir
 ```
 
-## Sık Karşılaşılan Sorunlar
+`[Kontrol]` grubu özeldir: buradaki siteler engelli olmamalıdır. Bir mod bunları bozarsa o mod elenir.
 
-- WinDivert dosyaları bulunamadı hatası (Yalancı virüs algılaması):
-WinDivert dosyaları bulunamadı hatası alıyorsanız antivirüs programınıza ayıkladığınız klasörü dışlama/istisna olarak ekleyin. Windows Defender kullanıyorsanız [buradaki rehberi](https://support.microsoft.com/tr-tr/windows/windows-g%C3%BCvenli%C4%9Fi-ne-d%C4%B1%C5%9Flama-ekleme-811816c0-4dfd-af4a-47e4-c301afe13b26) (Kaspersky antivirüs programı için [buradaki rehberi](https://support.kaspersky.com/ksos/8.5/tr-TR/227390.htm)) takip ederek "goodbyedpi-0.2.3rc3-turkey" klasörünü dışlamalara ekleyebilirsiniz. Ancak dışlamalara eklemek sorununuzu çözmeyebilir. Bu durumda Kaspersky isimli programı sisteminizden tamamen kaldırıp ardından GoodbyeDPI-Turkey'in kurulumunu tekrar gerçekleştirmeniz gerekebilir.
+Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Network** sekmesinden görebilirsiniz.
 
-- Hizmetin başlatmaya çalışıldığında "Dosya yolu bulunamadı" hatası:
-Bu hata indirdiğiniz .zip klasörünü çıkardığınız konumdan farklı bir konuma taşımanız halinde ya da bazı dosyaları silmeniz halinde ortaya çıkar. Bu durumda [goodbyedpi-0.2.3rc3-turkey.zip](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases/download/release-0.2.3rc3-turkey/goodbyedpi-0.2.3rc3-turkey.zip) dosyasını tekrar bilgisayarınızda bir konuma çıkararak öncelikle service_remove.cmd dosyasını yönetici olarak çalıştırdıktan sonra seçeceğiniz diğer .cmd dosyasını tekrar çalıştırarak bu sorunu çözebilirsiniz.
+## Sınırlamalar
 
-- Bazı sitelerin yavaş açılması/açılmaması sorunu:
-Bu sorunu komut dosyalarında TTL ayarı bulunan yöntemlerde yaşayabilirsiniz. Eğer belirli siteler yavaş açılıyor ya da hiç açılmıyorsa TTL ayarı içermeyen 2 ve 4 numaralı alternatif metodları kullanarak bu sorunu çözebilirsiniz. Eğer hali hazırda başka bir komut dosyası ile kurulum yaptıysanız öncelikle ``service_remove.cmd`` komut dosyasını yönetici olarak çalıştırıp ardından 2 veya 4 numaralı alternatif yöntemleri ``service_install_dnsredir_turkey_alternative2_superonline`` ya da ``service_install_dnsredir_turkey_alternative4_superonline`` isimli komut dosyalarını yönetici olarak çalıştırıp talimatları takip ederek kurmalısınız.
+- **Testler TLS bağlantısı seviyesindedir.** Sonucu asıl uygulamada (Discord, oyun istemcisi vb.) da kontrol edin.
+- Şimdiye kadar sınırlı sayıda ağda denendi; her ağda çalışacağının garantisi yoktur.
+- Bazı adreslerin ilk DNS sorgusunda seyrek görülen bir gecikme var; kaynağı araştırılıyor.
+- macOS desteği upstream'den gelir; AdaptiveDPI'ın otomatik ayar katmanı yalnızca Windows içindir.
 
-- Discord'a web üzerinden giriş yapabilmeye rağmen uygulamanın açılmaması sorunu:
-Bu sorun genellikle fiber tarife kullanıcılarının karşılaştığı bir sorun ve maalesef kesin bir çözüm yolu yok. Ancak yine de bu çözüm yolunu deneyebilirsiniz: **[WinDivertTool.exe](https://github.com/basil00/WinDivertTool/releases/download/v2.2.0/WinDivertTool.exe)** isimli WinDivert tanı aracını indirip çalıştırdıktan sonra konsol penceresinin en altında yer alan listede hangi uygulamaların WinDivert kullanarak çalıştığını görebilirsiniz. Bu listede birden fazla uygulama var ise ilgili satırlarda bulunan konuma giderek söz konusu uygulamayı veya uygulamaları siliniz. Yalnızca en son kurduğunuz konumdaki WinDivert kütüphanesini kullanan uygulamayı silmeyiniz. Ardından bilgisayarınızı yeniden başlatarak doğru şekilde çalışıp çalışmadığını deneyebilirsiniz. 
+## Durum ve yol haritası
 
-- Ethernet bağlantısı sorunu: 
-İnternet bağlantınızı ethernet adaptörü aracılığı ile sağlıyorsanız ve GoodbyeDPI tüm çözümleri denemenize rağmen GoodbyeDPI'ı çalıştaramadıysanız **harmanprecious** isimli kullanıcıya ait çözüm rehberine **[bu adresten](https://www.technopat.net/sosyal/konu/goodbyedpi-ethernet-kartiyla-calismiyorsa-ne-yapilmali.3619948/)** adresinden ulaşabilirsiniz.
+- [x] **Otomatik ayar:** engel teşhisi, mod puanlama, ağ profili, blacklist
+- [ ] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd` (Başlat / Durdur / Kalıcı kur / Kaldır / Tanı), hizmet olarak kurulum, hazır paket
+- [ ] **Kendi kendine bakım:** ağ değişince yeniden ayar, periyodik sağlık kontrolü, bilinen sorunların (antivirüs, çakışan WinDivert) otomatik tespiti
 
-## DNS ve Port'u Düzenleme
+Hata bildirirken `tani.cmd` çıktısını eklemeniz çok yardımcı olur. Paylaşmadan önce raporda ağ adı ve ağ geçidi MAC adresi gibi bilgileri gizleyebilirsiniz.
 
-Bu forktaki komut dosyalarında varsayılan olarak **Yandex DNS** kullanılmaktadır. Farklı bir DNS kullanmak için ``turkey_dnsredir.cmd`` ve ``service_install_dnsredir_turkey.cmd`` dosyalarını herhangi bir metin düzenleyici ile düzenleyerek DNS ve port bilgilerini değiştirebilirsiniz. Eğer alternatif metod 1, 2 veya 6'yı kullanacaksanız, **Windows 10 için [buradan](https://www.ipsorgu.com/windows_10_dns_degistirme.php)**, **Windows 11 için [buradan](https://www.ipsorgu.com/windows_11_dns_degistirme.php)** bakarak Windows ayarlarında DNS'inizi tercih ettiğiniz bir DNS adresine çevirin (Tavsiye edilen: Yandex DNS - 77.88.8.8/77.88.8.1 , Cloudflare DNS - 1.1.1.1/1.0.0.1). Eğer alternatif metod 3, 4 veya 5'i kullanacaksanız ayrıca DNS ayarlamanıza gerek yok, çünkü alternatif metod 3, 4 ve 5'te önayarlı olarak Yandex DNS kullanılmaktayken; 1, 2 ve 6 numaralı alternatif metodlarda önayarlı DNS bulunmamaktadır.
+## Teşekkür ve lisans
 
-## WinDivert.dll ve WinDivert64.sys Dosyalarını Silmek​
+AdaptiveDPI şu projelerin üzerine kuruludur:
 
-Eğer bu dosyaları silmeye çalıştığınızda dosya kullanımda hatası alırsanız, indirdiğiniz dosyalardaki ``service_remove.cmd`` dosyasını yönetici olarak çalıştırdıktan sonra silebilirsiniz.
-> [!NOTE]
-> WinDivert dosyaları da açık kaynak kodludur. Buradan WinDivert kütüphanesinin açık kaynak kodlarına ulaşabilirsiniz: **[WinDivert 2.2: Windows Packet Divert](https://github.com/basil00/WinDivert)**
+- **[GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI)**, ValdikSS: asıl DPI atlatma aracı
+- **[GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey)**, Çağrı Taşkın: Türkiye uyarlaması ve betikleri (rehberi: [docs/GoodbyeDPI-Turkey-README.md](docs/GoodbyeDPI-Turkey-README.md))
+- **[WinDivert](https://reqrypt.org/windivert.html)**, basil00: paket yakalama sürücüsü
 
-## SuperOnline Alternatif Yöntemler
+Bu proje bağımsızdır; yukarıdaki projelerin geliştiricileriyle bir bağlantısı yoktur. Kod [Apache 2.0](LICENSE) lisansıyla dağıtılır; repo geçmişi upstream katkılarını korur.
 
-Eğer SuperOnline Fiber kullanıyorsanız ve "Discord update failed - retrying in ** seconds" hatası alıyorsanız:
+## Yasal uyarı
 
-### 1- Alternatif CMD Dosyaları
->
-> [!NOTE]
-> Daha önceden diğer bir servisi kurduysanız ``service_remove.cmd`` dosyası ile kurulmuş olan servisi kaldırıp ardından alternatif aşağıdaki işlemleri yapın.
-
-- Yukarıda anlatılan işlemleri ``turkey_dnsredir_alternative(1/2/3/4/5/6)_superonline.cmd``
-komut dosyalarından biri ile veya  ``service_install_dnsredir_turkey_alternative(1/2/3/4/5/6)_superonline.cmd`` komut dosyaları ile yapmayı deneyin (Sağ tık > Yönetici Olarak Çalıştır, daha sonra pencere açıldığında herhangi bir tuşa basın).
-- Bu işlemleri tamamladıktan sonra **Windows 10 için [buradan](https://www.ipsorgu.com/windows_10_dns_degistirme.php)**, **Windows 11 için [buradan](https://www.ipsorgu.com/windows_11_dns_degistirme.php)** bakarak Windows ayarlarında DNS'inizi tercih ettiğiniz bir DNS adresine çevirin. (Tavsiye edilen: Yandex DNS - 77.88.8.8/77.88.8.1 , Cloudflare DNS - 1.1.1.1/1.0.0.1)
-- Ardından bilgisayarınızı yeniden başlatın.
-
-Bu şekilde de Discord update failed - retrying in ** seconds hatası alıyorsanız:
-
-### 2- VPN ile Kaba Kuvvet
-
-Yukarıda anlatılan işlemleri yaptıktan (Hizmeti kurduktan veya cmd dosyasını çalışır hale getirdikten) sonra, herhangi bir Windows VPN'i açıp discordu başlatın ve discordun açılmasını bekleyin. Discord açıldıktan sonra VPN'i kapatın ve Discordu kullanmaya devam edin.
-
-Bunlara rağmen Superonline ile Discorda giriş yapamıyorsanız
-
-### 3- GoodbyeDPI ile Benzer Programlar
-
-SecureDNSClient veya Zapret isimli programları da deneyebilirsiniz. (Ben denemedim ve rehberlerini de bulamadım ufak bir araştırma ile bulabilirsiniz.)
-
-
-## Bağış ve Destek
-
-Bu programı kullanmak tamamen ücretsizdir. Kullanımından herhangi bir gelir elde etmiyorum. Ancak çalışmalarıma devam edebilmem için aşağıda bulunan bağış adreslerinden beni destekleyebilirsiniz.
-
-**GitHub Sponsor:**
-
-[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/cagritaskn)
-
-**Patreon:**
-
-[![Static Badge](https://img.shields.io/badge/cagritaskn-purple?logo=patreon&label=Patreon)](https://www.patreon.com/cagritaskn/membership)
-
-## Yasal Uyarı
->
-> [!IMPORTANT]
-> Bu uygulamanın kullanımından doğan her türlü yasal sorumluluk kullanan kişiye aittir. Uygulama yalnızca eğitim ve araştırma amaçları ile yazılmış ve düzenlenmiş olup; bu uygulamayı bu şartlar altında kullanmak ya da kullanmamak kullanıcının kendi seçimidir. Açık kaynak kodlarının paylaşıldığı bu platformdaki düzenlenmiş bu proje, bilgi paylaşımı ve kodlama eğitimi amaçları ile yazılmış ve düzenlenmiştir.
+Bu yazılım eğitim ve araştırma amaçlıdır. Kullanımından doğan her türlü sorumluluk kullanıcıya aittir. Okul, yurt veya iş yeri gibi kurum ağlarında kullanmadan önce o kurumun kullanım kurallarını kontrol edin.
