@@ -12,3 +12,6 @@ windows/x86/
 windows/x86_64/
 windows/*.log
 windows/tani_rapor.txt
+
+# Paket ciktisi (paket_olustur.ps1)
+dist/

@@ -60,6 +60,16 @@ $Global:GdpiEngelIPleri = @('195.175.254.2')
 $Global:GdpiVeriDizini = Join-Path $env:ProgramData 'AdaptiveDPI'
 $Global:GdpiProfilSurumu = 1
 
+$Global:GdpiSurum = '0.2.0'
+
+# Kalici kurulum. Hizmet adi bilerek upstream ile ayni ("GoodbyeDPI"): iki hizmet ayni anda
+# kurulamaz, upstream'in service_remove.cmd'si ve REVERT.md rehberi AdaptiveDPI'i da kaldirir.
+# Bizim kurdugumuz hizmet aciklamasindaki isaretle ayirt edilir.
+$Global:GdpiHizmetAdi = 'GoodbyeDPI'
+$Global:GdpiHizmetIsareti = 'AdaptiveDPI'
+$Global:GdpiKurulumDizini = Join-Path $env:SystemDrive 'AdaptiveDPI'
+$Global:GdpiKurulumIsaretDosyasi = '.adaptivedpi-kurulum'
+
 # ---------------------------------------------------------------------------
 # HEDEF LISTESI
 # ---------------------------------------------------------------------------
@@ -499,7 +509,117 @@ function Start-GdpiCommandLine([string]$CommandLine) {
 }
 
 function Get-GdpiServiceState {
-    $s = Get-Service GoodbyeDPI -ErrorAction SilentlyContinue
-    if ($null -eq $s) { return 'yok' }
-    return "$($s.Status)"
+    $h = Get-GdpiHizmet
+    if (-not $h.Var) { return 'yok' }
+    $kim = 'upstream/elle kurulmus'
+    if ($h.Bizim) { $kim = 'AdaptiveDPI' }
+    return "$($h.Durum) ($kim)"
+}
+
+# ---------------------------------------------------------------------------
+# HIZMET (kalici kurulum)
+# ---------------------------------------------------------------------------
+
+# Bir arguman dizisini Windows komut satirina cevirir (bosluk iceren arguman tirnaklanir).
+function ConvertTo-GdpiKomutSatiri([string]$Exe, [string[]]$Argumanlar) {
+    $parca = @("`"$Exe`"")
+    foreach ($a in $Argumanlar) {
+        if ($a -match '[\s"]') { $parca += "`"$($a -replace '"', '\"')`"" } else { $parca += $a }
+    }
+    return ($parca -join ' ')
+}
+
+# Hizmet bizim mi? (aciklamada isaret var mi) - saf fonksiyon, test edilir
+function Test-GdpiHizmetBizim([string]$Aciklama) {
+    return ([bool]$Aciklama -and $Aciklama.StartsWith($Global:GdpiHizmetIsareti))
+}
+
+function Get-GdpiHizmet {
+    $s = Get-CimInstance Win32_Service -Filter "Name='$($Global:GdpiHizmetAdi)'" -ErrorAction SilentlyContinue
+    if ($null -eq $s) { return [pscustomobject]@{ Var = $false; Bizim = $false; Durum = 'yok'; Yol = $null; Baslangic = $null } }
+    return [pscustomobject]@{
+        Var = $true; Bizim = (Test-GdpiHizmetBizim $s.Description); Durum = "$($s.State)"
+        Yol = $s.PathName; Baslangic = "$($s.StartMode)"
+    }
+}
+
+function Wait-GdpiHizmetDurum([string]$Ad, [string]$Durum, [int]$Saniye = 10) {
+    for ($i = 0; $i -lt ($Saniye * 4); $i++) {
+        $s = Get-Service $Ad -ErrorAction SilentlyContinue
+        if ($Durum -eq 'yok') { if ($null -eq $s) { return $true } }
+        elseif ($s -and "$($s.Status)" -eq $Durum) { return $true }
+        Start-Sleep -Milliseconds 250
+    }
+    return $false
+}
+
+function Stop-GdpiHizmet {
+    $s = Get-Service $Global:GdpiHizmetAdi -ErrorAction SilentlyContinue
+    if ($s -and $s.Status -ne 'Stopped') {
+        try { Stop-Service $Global:GdpiHizmetAdi -Force -ErrorAction Stop } catch { }
+        [void](Wait-GdpiHizmetDurum $Global:GdpiHizmetAdi 'Stopped')
+    }
+}
+
+# Hizmeti siler. Windows bir hizmeti ancak acik tutamac kalmayinca tamamen siler (or. Hizmetler penceresi acikken).
+function Remove-GdpiHizmet {
+    Stop-GdpiHizmet
+    if (Get-Service $Global:GdpiHizmetAdi -ErrorAction SilentlyContinue) {
+        & sc.exe delete $Global:GdpiHizmetAdi | Out-Null
+        if (-not (Wait-GdpiHizmetDurum $Global:GdpiHizmetAdi 'yok')) {
+            throw 'Hizmet silinmek uzere isaretlendi ama hala duruyor. Hizmetler (services.msc) penceresi aciksa kapatip tekrar deneyin.'
+        }
+    }
+}
+
+# WinDivert surucu hizmetleri. Surucu, ilk yuklendigi .sys dosyasinin yolunu hatirlar; GoodbyeDPI
+# baska bir klasorden calistirilacaksa (or. kalici kurulum) eski kaydin silinmesi gerekir.
+# Cagirmadan once tum goodbyedpi.exe kopyalari durdurulmus olmali.
+# "\??\C:\...\WinDivert64.sys" veya "\\?\C:\..." -> "C:\...\WinDivert64.sys" (saf fonksiyon, test edilir)
+function ConvertFrom-GdpiSurucuYolu([string]$Yol) {
+    if (-not $Yol) { return '' }
+    return ($Yol -replace '^\\(\?\?|\\\?)\\', '')
+}
+function Get-GdpiWinDivertYollari {
+    $r = @{}
+    foreach ($ad in 'WinDivert', 'WinDivert14') {
+        $s = Get-CimInstance Win32_SystemDriver -Filter "Name='$ad'" -ErrorAction SilentlyContinue
+        if ($s) { $r[$ad] = "$($s.PathName)" }
+    }
+    return $r
+}
+function Remove-GdpiWinDivert {
+    foreach ($ad in 'WinDivert', 'WinDivert14') {
+        if (Get-CimInstance Win32_SystemDriver -Filter "Name='$ad'" -ErrorAction SilentlyContinue) {
+            & sc.exe stop $ad | Out-Null
+            & sc.exe delete $ad | Out-Null
+        }
+    }
+}
+
+# Hizmeti (yeniden) olusturur ve baslatir. Komut satiri tam olarak geri okunup karsilastirilir.
+function Install-GdpiHizmet([string]$Exe, [string[]]$Argumanlar, [string]$Aciklama) {
+    $komut = ConvertTo-GdpiKomutSatiri $Exe $Argumanlar
+    Remove-GdpiHizmet
+    New-Service -Name $Global:GdpiHizmetAdi -BinaryPathName $komut -DisplayName 'GoodbyeDPI (AdaptiveDPI)' `
+        -Description "$($Global:GdpiHizmetIsareti): $Aciklama" -StartupType Automatic -ErrorAction Stop | Out-Null
+    $h = Get-GdpiHizmet
+    if ($h.Yol -ne $komut) { throw "Hizmet komut satiri beklenenden farkli kaydedildi: [$($h.Yol)]" }
+    # Cokerse 5 sn sonra yeniden baslat (gunluk sayac)
+    & sc.exe failure $Global:GdpiHizmetAdi reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
+    Start-Service $Global:GdpiHizmetAdi -ErrorAction Stop
+    if (-not (Wait-GdpiHizmetDurum $Global:GdpiHizmetAdi 'Running' 10)) { throw 'Hizmet baslatildi ama calisir duruma gecmedi.' }
+    return $komut
+}
+
+# Hizmetin hangi ag icin ayarlandigi (menu, farkli bir aga gecildiginde uyarmak icin kullanir)
+function Get-GdpiHizmetKaydiYolu { return (Join-Path $Global:GdpiVeriDizini 'hizmet.json') }
+function Read-GdpiHizmetKaydi {
+    $y = Get-GdpiHizmetKaydiYolu
+    if (-not (Test-Path $y)) { return $null }
+    try { return (Get-Content $y -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+function Save-GdpiHizmetKaydi($Veri) {
+    New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null
+    ($Veri | ConvertTo-Json -Depth 4) | Set-Content -Path (Get-GdpiHizmetKaydiYolu) -Encoding UTF8
 }

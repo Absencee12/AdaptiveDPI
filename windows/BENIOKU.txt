@@ -1,0 +1,33 @@
+﻿AdaptiveDPI
+===========
+
+Bulunduğunuz ağı ölçerek kendini ona göre ayarlayan, resmi olmayan bir GoodbyeDPI fork'u.
+Proje sayfası: https://github.com/Absencee12/AdaptiveDPI
+
+KULLANIM
+--------
+1. Bu klasörü olduğu gibi bir yere çıkarın.
+2. AdaptiveDPI.cmd dosyasına çift tıklayın (yönetici izni ister).
+3. Menüden seçin:
+     1  Başlat           Bu oturum için. Pencere kapanınca GoodbyeDPI durur.
+     3  Kalıcı kur       C:\AdaptiveDPI klasörüne kopyalar, Windows açılışında otomatik başlar.
+                         Kurulumdan sonra indirdiğiniz klasörü silebilirsiniz.
+     2  Baştan ayarla    Başka bir ağa geçtiyseniz ya da bir şey açılmıyorsa.
+     5  Kaldır           Hizmeti ve sürücü kaydını kaldırır.
+     6  Tanı raporu      Hiçbir şeyi değiştirmeden ağdaki engelleri raporlar.
+
+ÖNEMLİ
+------
+- Varsayılan olarak yalnızca hedefler.txt'deki sitelere müdahale edilir (Discord, Roblox...).
+  Başka bir siteyi eklemek için menüden 7'yi seçin.
+- Kalıcı kurulumda ayar, kurulumu yaptığınız ağ için ölçülür. Farklı bir ağda sorun olursa
+  menüden 2'yi seçin.
+- Antivirüs goodbyedpi.exe'yi silebilir (WinDivert sürücüsü nedeniyle). Gerekirse klasörü
+  dışlamalara ekleyin. Kaspersky GoodbyeDPI ile çalışmaz.
+- Okul, yurt veya iş yeri ağlarında kullanmadan önce kurumun kurallarını kontrol edin.
+  Kullanımdan doğan sorumluluk kullanıcıya aittir.
+
+LİSANS
+------
+AdaptiveDPI ve GoodbyeDPI: Apache 2.0 (LICENSE.txt). WinDivert ve diğerleri: licenses\ klasörü.
+GoodbyeDPI: ValdikSS. GoodbyeDPI-Turkey: Çağrı Taşkın. WinDivert: basil00.

@@ -50,22 +50,37 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 
 ## Kurulum
 
-> Henüz hazır bir AdaptiveDPI paketi yok. Şimdilik GoodbyeDPI-Turkey paketinin üzerine kurulur.
+1. [Sürümler sayfasından](https://github.com/Absencee12/AdaptiveDPI/releases) `AdaptiveDPI-<sürüm>.zip` dosyasını indirip bir klasöre çıkarın.
+2. `AdaptiveDPI.cmd` dosyasına çift tıklayın (yönetici izni ister).
+3. Menüden **1** ile bu oturum için başlatın ya da **3** ile kalıcı olarak kurun.
 
-1. [GoodbyeDPI-Turkey sürümler sayfasından](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases) ZIP dosyasını indirip kalıcı bir klasöre çıkarın (ör. `C:\AdaptiveDPI`). OneDrive/Masaüstü gibi senkronize edilen klasörlerden kaçının.
-2. Bu repodaki [`windows/`](windows/) klasöründen şunları aynı klasöre kopyalayın:
-   - `oto_baslat.cmd`, `tani.cmd`, `hedefler.txt`
-   - `araclar/` klasörü
-3. Sonuç olarak `x86_64\goodbyedpi.exe` ile `oto_baslat.cmd` aynı klasörde olmalıdır.
+<details>
+<summary>Sürümler sayfasında henüz paket yoksa (elle kurulum)</summary>
+
+1. [GoodbyeDPI-Turkey sürümler sayfasından](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases) ZIP'i indirip bir klasöre çıkarın.
+2. Bu repodaki [`windows/`](windows/) klasöründen `AdaptiveDPI.cmd`, `oto_baslat.cmd`, `tani.cmd`, `hedefler.txt` dosyalarını ve `araclar/` klasörünü aynı klasöre kopyalayın.
+3. `x86_64\goodbyedpi.exe` ile `AdaptiveDPI.cmd` aynı klasörde olmalıdır.
+</details>
 
 ## Kullanım
 
-| Dosya | Ne yapar | Yönetici |
-|---|---|---|
-| `oto_baslat.cmd` | Ağı ölçer, uygun ayarla GoodbyeDPI'ı başlatır. Pencere kapatılınca GoodbyeDPI durur. | Gerekir (kendisi ister) |
-| `tani.cmd` | Hiçbir şeyi değiştirmeden ağ raporu üretir: hangi DNS bozuk, hangi port yakalanıyor, hangi adres hangi IP'de neden engelli (SNI / IP / sahte sertifika). Sonuç `tani_rapor.txt`'ye yazılır. | Gerekmez |
+`AdaptiveDPI.cmd` her şeyi tek bir menüden yapar:
 
-`oto_baslat.cmd` parametreleri (komut satırından):
+| Seçenek | Ne yapar |
+|---|---|
+| **1. Başlat** | Bu ağ için kayıtlı ayar varsa onu dener (birkaç saniye), yoksa ölçerek bulur. Pencere modunda çalışır; GoodbyeDPI penceresi kapanınca durur. Kalıcı kurulum varsa hizmeti günceller. |
+| **2. Baştan ayarla** | Kayıtlı ayarı yok sayar, tüm modları yeniden dener. Başka bir ağa geçtiğinizde ya da bir şey açılmadığında kullanın. |
+| **3. Kalıcı kur** | Dosyaları `C:\AdaptiveDPI` klasörüne kopyalar, bu ağ için ölçülen ayarla Windows hizmeti kurar ve Başlat menüsüne kısayol ekler. Hizmet Windows açılışında otomatik başlar. |
+| **4. Durdur** | GoodbyeDPI'ı durdurur (hizmet kuruluysa bir sonraki açılışta yine başlar). |
+| **5. Kaldır** | Hizmeti, WinDivert sürücü kaydını ve kısayolu kaldırır; isterseniz kurulum klasörünü de siler. Upstream'in kurduğu `GoodbyeDPI` hizmetini de kaldırır. |
+| **6. Tanı raporu** | Hiçbir şeyi değiştirmeden ağ raporu üretir: hangi DNS bozuk, hangi port yakalanıyor, hangi adres hangi IP'de neden engelli (SNI / IP / sahte sertifika). Sonuç `tani_rapor.txt`'ye yazılır. |
+| **7. Site listesini düzenle** | `hedefler.txt`'yi Not Defteri'nde açar ve kaydettikten sonra biçimini kontrol eder. |
+
+> **Kalıcı kurulum hakkında:** Hizmet tek bir ayarla çalışır ve bu ayar kurulumu yaptığınız ağda ölçülür. Farklı bir ağa geçtiğinizde menü bunu fark edip uyarır; sorun varsa **2**'yi seçin. Ağ değişince otomatik yeniden ayar sonraki sürümde gelecek.
+>
+> Hizmetin adı bilerek upstream ile aynıdır (`GoodbyeDPI`): ikisi aynı anda kurulamaz ve GoodbyeDPI-Turkey'in [kaldırma rehberi](REVERT.md) AdaptiveDPI için de geçerlidir.
+
+`oto_baslat.cmd` ve `tani.cmd` menüsüz kullanım için durur. `oto_baslat.cmd` parametreleri (komut satırından):
 
 | Parametre | Anlamı |
 |---|---|
@@ -73,10 +88,11 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 | `-TumTrafik` | Atlatmayı tüm trafiğe uygular (blacklist kapalı) |
 | `-PortalAtla` | Giriş sayfası (captive portal) kontrolünü atlar |
 | `-DryRun` | Hiçbir şeyi başlatmadan DNS seçimini ve mevcut durumu gösterir |
+| `-Hizmet` | Seçilen ayarı Windows hizmeti olarak kurar (boşluksuz bir klasörden; menüdeki **3** bunu `C:\AdaptiveDPI` için yapar) |
 
 Ayrıntılı günlük `oto_baslat.log` dosyasına, ağ profilleri `C:\ProgramData\AdaptiveDPI\profiller\` altına yazılır.
 
-> Kalıcı (Windows açılışında otomatik) kurulum henüz AdaptiveDPI'da yok; bunun için şimdilik GoodbyeDPI-Turkey'in `service_install_*.cmd` betiklerini kullanabilirsiniz ([eski rehber](docs/GoodbyeDPI-Turkey-README.md)).
+GoodbyeDPI-Turkey'in eski `turkey_dnsredir*.cmd` ve `service_install_*.cmd` betikleri repoda duruyor ama pakete konmuyor ([eski rehber](docs/GoodbyeDPI-Turkey-README.md)).
 
 ## Kendi servisinizi eklemek
 
@@ -103,7 +119,7 @@ Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Networ
 ## Durum ve yol haritası
 
 - [x] **Otomatik ayar:** engel teşhisi, mod puanlama, ağ profili, blacklist
-- [ ] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd` (Başlat / Durdur / Kalıcı kur / Kaldır / Tanı), hizmet olarak kurulum, hazır paket
+- [x] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd`, hizmet olarak kurulum, hazır paket (`paket_olustur.ps1`)
 - [ ] **Kendi kendine bakım:** ağ değişince yeniden ayar, periyodik sağlık kontrolü, bilinen sorunların (antivirüs, çakışan WinDivert) otomatik tespiti
 
 Hata bildirirken `tani.cmd` çıktısını eklemeniz çok yardımcı olur. Paylaşmadan önce raporda ağ adı ve ağ geçidi MAC adresi gibi bilgileri gizleyebilirsiniz.
