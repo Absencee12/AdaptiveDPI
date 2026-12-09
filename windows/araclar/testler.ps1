@@ -1,0 +1,74 @@
+# Saf fonksiyonlar icin birim testleri (ag ve yonetici yetkisi gerekmez).
+# Calistirma: powershell -NoProfile -ExecutionPolicy Bypass -File araclar\testler.ps1
+
+. (Join-Path $PSScriptRoot 'ortak.ps1')
+$script:hata = 0
+function Assert-Esit($Beklenen, $Gercek, [string]$Ad) {
+    if ("$Beklenen" -ceq "$Gercek") { Write-Host "  OK   $Ad" -ForegroundColor Green }
+    else { Write-Host "  HATA $Ad  beklenen=[$Beklenen] gercek=[$Gercek]" -ForegroundColor Red; $script:hata++ }
+}
+
+Write-Host 'Measure-GdpiMod'
+$once = @{ a = 'ZAMAN_ASIMI'; b = 'ACIK'; c = 'TCP_YOK'; k = 'ACIK'; d = 'DNS_YOK' }
+$m = Measure-GdpiMod $once @{ a = 'ACIK'; b = 'ACIK'; c = 'ACIK'; k = 'ACIK' } @('k')
+Assert-Esit 2 $m.Acilan.Count 'engelli 2 site acildi: acilan'; Assert-Esit $true $m.Tam 'hepsi acildi: tam'; Assert-Esit 2 $m.Puan 'hepsi acildi: puan'
+$m = Measure-GdpiMod $once @{ a = 'ACIK'; b = 'ZAMAN_ASIMI'; c = 'ACIK'; k = 'ACIK' } @('k')
+Assert-Esit $false $m.Tam 'normal site bozuldu: tam degil'; Assert-Esit -8 $m.Puan 'normal site bozuldu: puan 2-10'
+$m = Measure-GdpiMod $once @{ a = 'ACIK'; b = 'ACIK'; c = 'ACIK'; k = 'SIFIRLANDI' } @('k')
+Assert-Esit -98 $m.Puan 'kontrol bozuldu: puan 2-100'
+$m = Measure-GdpiMod $once @{ a = 'ACIK'; b = 'ACIK'; c = 'TCP_YOK'; k = 'ACIK' } @('k')
+Assert-Esit 'c' ($m.Kalan -join ',') 'kalan engelli'
+
+Write-Host 'Select-GdpiMod'
+$t = { param($a, $b, $k) Measure-GdpiMod @{ x = 'ZAMAN_ASIMI'; y = 'ZAMAN_ASIMI'; k = 'ACIK' } @{ x = $a; y = $b; k = $k } @('k') }
+$d = @(
+    [pscustomobject]@{ Mod = '-9';   Olcum = (& $t 'ACIK' 'ZAMAN_ASIMI' 'ACIK') },
+    [pscustomobject]@{ Mod = '-5';   Olcum = (& $t 'ACIK' 'ACIK' 'SIFIRLANDI') },
+    [pscustomobject]@{ Mod = 'ttl5'; Olcum = (& $t 'ACIK' 'ACIK' 'ACIK') },
+    [pscustomobject]@{ Mod = 'ttl3'; Olcum = (& $t 'ACIK' 'ACIK' 'ACIK') }
+)
+Assert-Esit 'ttl5' (Select-GdpiMod $d).Mod 'ilk tam mod secilir (kontrolu bozan atlanir)'
+Assert-Esit '-9' (Select-GdpiMod $d[0..1]).Mod 'tam yoksa en yuksek puan (-9:1, -5:-98)'
+$hic = @([pscustomobject]@{ Mod = '-9'; Olcum = (& $t 'ZAMAN_ASIMI' 'ZAMAN_ASIMI' 'ACIK') })
+Assert-Esit '' (Select-GdpiMod $hic) 'hicbir sey acmayan mod secilmez'
+$esit = @(
+    [pscustomobject]@{ Mod = 'A'; Olcum = (& $t 'ACIK' 'ZAMAN_ASIMI' 'ACIK') },
+    [pscustomobject]@{ Mod = 'B'; Olcum = (& $t 'ZAMAN_ASIMI' 'ACIK' 'ACIK') }
+)
+Assert-Esit 'A' (Select-GdpiMod $esit).Mod 'esitlikte once denenen'
+
+Write-Host 'Select-GdpiDns'
+$adlar = @('a', 'b', 'c')
+$tablo = @(
+    [pscustomobject]@{ Aday = 'ulasilamayan'; Sonuc = @{} },
+    [pscustomobject]@{ Aday = 'yandex';  Sonuc = @{ a = $false; b = $true; c = $false } },
+    [pscustomobject]@{ Aday = 'opendns'; Sonuc = @{ a = $true;  b = $true; c = $false } }
+)
+$s = Select-GdpiDns $tablo $adlar
+Assert-Esit 'opendns' $s.Secilen 'eksiksiz ilk sunucu'
+Assert-Esit $true $s.Tam 'tam'
+Assert-Esit 'c' ($s.Cozulemeyen -join ',') 'kimsenin cozemedigi ad haric tutulur'
+$tablo2 = @(
+    [pscustomobject]@{ Aday = 'x'; Sonuc = @{ a = $true; b = $false; c = $false } },
+    [pscustomobject]@{ Aday = 'y'; Sonuc = @{ a = $false; b = $true; c = $true } }
+)
+$s = Select-GdpiDns $tablo2 $adlar
+Assert-Esit 'y' $s.Secilen 'tam yoksa en cok cozen'; Assert-Esit $false $s.Tam 'tam degil'
+
+Write-Host 'Read-GdpiHedefler'
+$tmp = Join-Path $env:TEMP "gdpi_hedef_test_$PID.txt"
+@('# yorum', '[Servis]', 'Site.com  # satir sonu yorum', 'cdn.site.net', '*.site.com', '*.cdnsite.net', 'site.com', '', '[Kontrol]', 'www.google.com', '*.google.com') | Set-Content $tmp
+$h = Read-GdpiHedefler $tmp
+Remove-Item $tmp
+Assert-Esit 'site.com,cdn.site.net,www.google.com' (($h.Testler | ForEach-Object { $_.Ad }) -join ',') 'test adlari (kucuk harf, tekrarsiz)'
+Assert-Esit 'cdn.site.net,cdnsite.net,site.com' ($h.Blacklist -join ',') 'blacklist (kontrol haric, wildcard ust alan)'
+Assert-Esit 'True' (($h.Testler | Where-Object { $_.Ad -eq 'www.google.com' }).Kontrol) 'kontrol grubu isaretli'
+
+Write-Host 'Test-GdpiPublicIPv4'
+Assert-Esit $false (Test-GdpiPublicIPv4 '10.1.2.3') 'ozel ag'
+Assert-Esit $false (Test-GdpiPublicIPv4 '195.175.254.2') 'engel sayfasi'
+Assert-Esit $true (Test-GdpiPublicIPv4 '65.9.9.84') 'public'
+
+Write-Host ''
+if ($script:hata) { Write-Host "$script:hata test BASARISIZ" -ForegroundColor Red; exit 1 }
+Write-Host 'Tum testler gecti.' -ForegroundColor Green
