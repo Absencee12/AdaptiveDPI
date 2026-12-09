@@ -1,4 +1,4 @@
-# GoodbyeDPI Turkiye - ortak motor (tani.ps1 ve oto_baslat.ps1 tarafindan kullanilir)
+# AdaptiveDPI - ortak motor (tani.ps1 ve oto_baslat.ps1 tarafindan kullanilir)
 # Not: Bu dosya bilerek yalnizca ASCII karakter icerir (Windows PowerShell 5.1 uyumlulugu).
 
 Set-StrictMode -Version 2
@@ -57,7 +57,7 @@ $Global:GdpiModlar = @(
 $Global:GdpiEngelIPleri = @('195.175.254.2')
 
 # Veri klasoru: ag profilleri burada tutulur (yonetici yazar, herkes okur).
-$Global:GdpiVeriDizini = Join-Path $env:ProgramData 'GoodbyeDPI-Turkey'
+$Global:GdpiVeriDizini = Join-Path $env:ProgramData 'AdaptiveDPI'
 $Global:GdpiProfilSurumu = 1
 
 # ---------------------------------------------------------------------------

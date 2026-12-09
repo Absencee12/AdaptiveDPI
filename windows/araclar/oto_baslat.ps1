@@ -1,4 +1,4 @@
-# GoodbyeDPI Turkiye - otomatik baslatici
+# AdaptiveDPI - otomatik baslatici
 #
 # Bulundugunuz aga gore en uygun ayari OLCEREK secer:
 #   1) hedefler.txt'deki tum adresleri, aday DNS sunucularinda cozer; eksiksiz cozen sunucuyu secer
