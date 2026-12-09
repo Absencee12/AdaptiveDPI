@@ -69,6 +69,22 @@ Assert-Esit $false (Test-GdpiPublicIPv4 '10.1.2.3') 'ozel ag'
 Assert-Esit $false (Test-GdpiPublicIPv4 '195.175.254.2') 'engel sayfasi'
 Assert-Esit $true (Test-GdpiPublicIPv4 '65.9.9.84') 'public'
 
+Write-Host 'ConvertTo-GdpiKomutSatiri'
+Assert-Esit '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 --set-ttl 3 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt' `
+    (ConvertTo-GdpiKomutSatiri 'C:\AdaptiveDPI\x86_64\goodbyedpi.exe' @('-5', '--set-ttl', '3', '-q', '--blacklist', 'C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt')) 'bosluksuz argumanlar'
+Assert-Esit '"C:\a b\g.exe" --blacklist "C:\a b\l.txt"' (ConvertTo-GdpiKomutSatiri 'C:\a b\g.exe' @('--blacklist', 'C:\a b\l.txt')) 'bosluklu arguman tirnaklanir'
+Assert-Esit '"C:\g.exe"' (ConvertTo-GdpiKomutSatiri 'C:\g.exe' @()) 'argumansiz'
+
+Write-Host 'Test-GdpiHizmetBizim'
+Assert-Esit $true (Test-GdpiHizmetBizim 'AdaptiveDPI: -5 --set-ttl 3 -q / DNS 208.67.222.222:5353') 'bizim hizmet'
+Assert-Esit $false (Test-GdpiHizmetBizim 'Turkiye icin DNS zorlamasini kaldirir.') 'upstream hizmet'
+Assert-Esit $false (Test-GdpiHizmetBizim '') 'aciklamasiz'
+
+Write-Host 'ConvertFrom-GdpiSurucuYolu'
+Assert-Esit 'C:\x\WinDivert64.sys' (ConvertFrom-GdpiSurucuYolu '\??\C:\x\WinDivert64.sys') 'NT on eki'
+Assert-Esit 'C:\x\WinDivert64.sys' (ConvertFrom-GdpiSurucuYolu '\\?\C:\x\WinDivert64.sys') 'Win32 uzun yol on eki'
+Assert-Esit 'C:\x\WinDivert64.sys' (ConvertFrom-GdpiSurucuYolu 'C:\x\WinDivert64.sys') 'on eksiz'
+
 Write-Host ''
 if ($script:hata) { Write-Host "$script:hata test BASARISIZ" -ForegroundColor Red; exit 1 }
 Write-Host 'Tum testler gecti.' -ForegroundColor Green

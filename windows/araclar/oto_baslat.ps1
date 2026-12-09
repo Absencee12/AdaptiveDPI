@@ -16,12 +16,16 @@
 #   -Yeniden     Kayitli ag profilini yok sayar, tum modlari bastan dener
 #   -TumTrafik   Atlatmayi yalnizca listedeki sitelere degil tum trafige uygular (eski davranis)
 #   -PortalAtla  Internet (captive portal) kontrolunu atlar
+#   -Hizmet      Secilen ayari Windows hizmeti olarak kurar (Windows acilisinda otomatik baslar).
+#                Bosluksuz bir klasorden calismalidir; menu (AdaptiveDPI.cmd) dosyalari C:\AdaptiveDPI'a kopyalar.
+#                AdaptiveDPI hizmeti zaten kuruluysa bu parametre olmadan da hizmet guncellenir.
 
 param(
     [switch]$DryRun,
     [switch]$Yeniden,
     [switch]$TumTrafik,
-    [switch]$PortalAtla
+    [switch]$PortalAtla,
+    [switch]$Hizmet
 )
 
 . (Join-Path $PSScriptRoot 'ortak.ps1')
@@ -42,9 +46,22 @@ $exe = Get-GdpiExe
 if (-not (Test-Path $exe)) { Exit-Hata "goodbyedpi.exe bulunamadi: $exe (antivirus silmis olabilir)" }
 $exeDizin = Split-Path $exe
 
+# Hizmet modu: -Hizmet verildiyse ya da AdaptiveDPI hizmeti zaten kuruluysa sonuc hizmete yazilir.
+$hizmetOnce = Get-GdpiHizmet
+$hizmetModu = $false
 if (-not $DryRun) {
-    $svc = Get-GdpiServiceState
-    if ($svc -ne 'yok') { Exit-Hata "GoodbyeDPI hizmeti kurulu (durum: $svc). Iki kopya cakisir. Once service_remove.cmd'yi yonetici olarak calistirin." }
+    if ($hizmetOnce.Var -and -not $hizmetOnce.Bizim) {
+        Exit-Hata "Baska bir GoodbyeDPI hizmeti kurulu (durum: $($hizmetOnce.Durum)). Iki kopya cakisir. AdaptiveDPI.cmd menusunden 'Kaldir'i secin ya da service_remove.cmd'yi calistirin."
+    }
+    $hizmetModu = $Hizmet -or $hizmetOnce.Var
+    if ($hizmetModu) {
+        $kok = Get-GdpiRoot
+        if ($kok -match '\s') { Exit-Hata "Hizmet kurulumu bosluk iceren bir klasorden yapilamaz: $kok. AdaptiveDPI.cmd menusunden 'Kalici kur'u kullanin." }
+        if ($hizmetOnce.Var -and $hizmetOnce.Yol -and $hizmetOnce.Yol.IndexOf($kok, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            Exit-Hata "AdaptiveDPI hizmeti baska bir klasorden kurulu ($($hizmetOnce.Yol)). O klasordeki AdaptiveDPI.cmd'yi kullanin ya da once hizmeti kaldirin."
+        }
+        Write-Log "Hizmet modu: secilen ayar '$($Global:GdpiHizmetAdi)' hizmetine yazilacak." 'Cyan'
+    }
 }
 
 try { $hedef = Read-GdpiHedefler } catch { Exit-Hata $_.Exception.Message }
@@ -76,6 +93,12 @@ function Stop-Gdpi {
     if (@(Get-GdpiRunning).Count -gt 0) { Exit-Hata 'Calisan goodbyedpi.exe durdurulamadi.' }
 }
 $eskiKomutlar = @()
+$eskiHizmetCalisiyordu = $false
+if (-not $DryRun -and $hizmetOnce.Var -and $hizmetOnce.Durum -eq 'Running') {
+    Write-Log 'AdaptiveDPI hizmeti olcum icin durduruluyor.'
+    $eskiHizmetCalisiyordu = $true
+    Stop-GdpiHizmet
+}
 if (@(Get-GdpiRunning).Count -gt 0) {
     if ($DryRun) {
         Write-Log 'UYARI: GoodbyeDPI calisiyor; DRY RUN onu durdurmaz. Asagidaki "mevcut durum" GoodbyeDPI acikken olculmustur.' 'Yellow'
@@ -88,6 +111,11 @@ if (@(Get-GdpiRunning).Count -gt 0) {
     }
 }
 function Restore-Eski {
+    if ($eskiHizmetCalisiyordu) {
+        try { Start-Service $Global:GdpiHizmetAdi -ErrorAction Stop; Write-Log 'Hizmet eski ayariyla geri baslatildi.' 'Yellow' }
+        catch { Write-Log "Hizmet geri baslatilamadi: $($_.Exception.Message)" 'Red' }
+        return
+    }
     foreach ($k in $eskiKomutlar) { if (Start-GdpiCommandLine $k) { Write-Log "Eski ayar geri baslatildi: $k" 'Yellow' } }
 }
 
@@ -252,7 +280,54 @@ if (@(Get-GdpiRunning).Count -eq 0) {
     if (-not (Start-Mod $secilen.Mod $secilen.Blacklist)) { Restore-Eski; Exit-Hata 'Secilen mod baslatilamadi.' }
 }
 
-# --- 5. Profili kaydet ve ozetle --------------------------------------------
+# --- 5. Hizmete yaz (hizmet modunda) ---------------------------------------
+# Hizmetin calisma klasoru System32 oldugu icin blacklist tam yol ile verilir.
+function Get-ModArgumanlari($Secim) {
+    $a = @($Secim.Mod.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) + $dnsArgs
+    if ($Secim.Blacklist) { $a += @('--blacklist', (Join-Path $exeDizin $blDosyaAdi)) }
+    return $a
+}
+$calismaSekli = 'pencere'
+if ($hizmetModu) {
+    Stop-Gdpi
+    # WinDivert surucusu baska bir GoodbyeDPI klasorunden kayitliysa (or. eski Masaustu kopyasi) kaydi sil;
+    # hizmet ilk acilista surucuyu bu klasorden yeniden kaydeder. Baska programlarin WinDivert'ine dokunulmaz.
+    $surucu = Get-GdpiWinDivertYollari
+    $yabanci = @($surucu.Keys | Where-Object {
+        $y = ConvertFrom-GdpiSurucuYolu $surucu[$_]
+        $y -and $y.IndexOf($exeDizin, [StringComparison]::OrdinalIgnoreCase) -lt 0 -and (Test-Path (Join-Path (Split-Path $y) 'goodbyedpi.exe'))
+    })
+    if ($yabanci.Count) {
+        foreach ($k in $yabanci) { Write-Log "  WinDivert surucusu baska klasorden kayitli: $($surucu[$k]) - kayit yenilenecek" }
+        Remove-GdpiWinDivert
+    }
+    try {
+        $komut = Install-GdpiHizmet $exe (Get-ModArgumanlari $secilen) "$($secilen.Mod) / DNS $($v4.Adres):$($v4.Port)"
+        Write-Log "Hizmet kuruldu ve baslatildi: $komut" 'Green'
+        ipconfig /flushdns | Out-Null
+        Start-Sleep -Seconds 1
+        # Hizmetle ayni sonucun alindigini dogrula (blacklist tam yolu, surucu kaydi vb.)
+        Write-Log 'Hizmet calisirken adresler yeniden olculuyor...'
+        $hz = Invoke-GdpiAdresTesti $adIpler
+        $ho = Measure-GdpiMod $once $hz $kontrolAdlari
+        Format-Durumlar $hz
+        if ($ho.Acilan.Count -lt $secilen.Olcum.Acilan.Count -or $ho.Bozulan.Count -gt $secilen.Olcum.Bozulan.Count) {
+            throw "hizmetle olcum pencere modundakinden kotu (acilan $($ho.Acilan.Count)/$($secilen.Olcum.Acilan.Count), bozulan $($ho.Bozulan.Count))"
+        }
+        $calismaSekli = 'hizmet'
+        Save-GdpiHizmetKaydi ([ordered]@{
+            Tarih = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Ag = $(if ($ag) { $ag.Etiket }); AgGecidiMac = $(if ($ag) { $ag.Mac })
+            Mod = $secilen.Mod; DnsV4 = "$($v4.Adres):$($v4.Port)"; Komut = $komut
+        })
+    } catch {
+        Write-Log "Hizmet kurulamadi: $($_.Exception.Message)" 'Red'
+        try { Remove-GdpiHizmet } catch { Write-Log "  $($_.Exception.Message)" 'Red' }
+        Write-Log 'Bu oturum icin pencere modunda baslatiliyor; kalici kurulum YAPILMADI.' 'Yellow'
+        if (-not (Start-Mod $secilen.Mod $secilen.Blacklist)) { Exit-Hata 'Secilen mod baslatilamadi.' }
+    }
+}
+
+# --- 6. Profili kaydet ve ozetle --------------------------------------------
 if ($ag -and $ag.Anahtar) {
     Save-GdpiProfil $ag.Anahtar ([ordered]@{
         Surum = $Global:GdpiProfilSurumu; Tarih = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Ag = $ag.Etiket; AgGecidiMac = $ag.Mac
@@ -266,10 +341,15 @@ if ($ag -and $ag.Anahtar) {
 $kapsam = 'yalnizca hedefler.txt''deki siteler'
 if (-not $secilen.Blacklist) { $kapsam = 'tum trafik' }
 Write-Log ''
-Write-Log "TAMAM. GoodbyeDPI calisiyor. Mod: $($secilen.Mod)  DNS: $($v4.Adres):$($v4.Port)  Kapsam: $kapsam" 'Green'
+Write-Log "TAMAM. GoodbyeDPI calisiyor ($calismaSekli). Mod: $($secilen.Mod)  DNS: $($v4.Adres):$($v4.Port)  Kapsam: $kapsam" 'Green'
 if ($secilen.Olcum.Acilan.Count) { Write-Log "  Acilan: $($secilen.Olcum.Acilan -join ', ')" 'Green' }
 if ($secilen.Olcum.Kalan.Count) { Write-Log "  Hala engelli: $($secilen.Olcum.Kalan -join ', ')" 'Yellow' }
 if ($secilen.Blacklist) { Write-Log '  Not: Listede olmayan engelli siteler acilmaz. Eklemek icin hedefler.txt''yi duzenleyin (ya da -TumTrafik kullanin).' }
 Write-Log '  Testler TLS baglantisi seviyesindedir; lutfen asil uygulamada (Discord, Roblox...) da kontrol edin.'
-Write-Log '  GoodbyeDPI penceresini kapatirsaniz devre disi kalir.'
+if ($calismaSekli -eq 'hizmet') {
+    Write-Log '  Hizmet Windows acilisinda otomatik baslar. Bu ayar BU AG icin olculdu; baska bir aga gectiginizde'
+    Write-Log '  AdaptiveDPI.cmd menusunden "Bu ag icin yeniden ayarla"yi secin.'
+} else {
+    Write-Log '  GoodbyeDPI penceresini kapatirsaniz devre disi kalir.'
+}
 exit 0

@@ -4,3 +4,6 @@ windows/araclar/** text eol=crlf
 windows/oto_baslat.cmd text eol=crlf
 windows/tani.cmd text eol=crlf
 windows/hedefler.txt text eol=crlf
+windows/AdaptiveDPI.cmd text eol=crlf
+windows/BENIOKU.txt text eol=crlf
+paket_olustur.ps1 text eol=crlf
