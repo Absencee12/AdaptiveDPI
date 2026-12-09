@@ -6,3 +6,9 @@ macos/bin/
 macos/third_party/byedpi/
 macos/launchd/com.cagritaskn.goodbyedpi-turkey.plist
 .DS_Store
+
+# Windows: yerel test icin kopyalanan derlenmis dosyalar ve calisma ciktilari
+windows/x86/
+windows/x86_64/
+windows/*.log
+windows/tani_rapor.txt

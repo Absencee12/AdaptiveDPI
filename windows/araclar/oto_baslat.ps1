@@ -1,0 +1,275 @@
+# GoodbyeDPI Turkiye - otomatik baslatici
+#
+# Bulundugunuz aga gore en uygun ayari OLCEREK secer:
+#   1) hedefler.txt'deki tum adresleri, aday DNS sunucularinda cozer; eksiksiz cozen sunucuyu secer
+#   2) GoodbyeDPI kapaliyken her adrese TLS ile baglanir (hangileri engelli?)
+#   3) Modlari risk sirasina gore dener; engelli adresleri acan ve hicbir seyi bozmayan ilk modu secer
+#   4) Sonucu bu ag icin profil olarak kaydeder; ayni aga tekrar baglanildiginda once o denenir
+#
+# Varsayilan olarak atlatma yalnizca hedefler.txt'deki alan adlarina uygulanir (--blacklist).
+# Bu, toplu aglarda giris sayfalarinin, kurum servislerinin ve VPN'lerin bozulmasini onler.
+#
+# Yonetici yetkisi GEREKIR. Gunluk: oto_baslat.log
+#
+# Parametreler:
+#   -DryRun      Hicbir seyi durdurmaz/baslatmaz; DNS secimi ve mevcut durumu raporlar (yonetici gerekmez)
+#   -Yeniden     Kayitli ag profilini yok sayar, tum modlari bastan dener
+#   -TumTrafik   Atlatmayi yalnizca listedeki sitelere degil tum trafige uygular (eski davranis)
+#   -PortalAtla  Internet (captive portal) kontrolunu atlar
+
+param(
+    [switch]$DryRun,
+    [switch]$Yeniden,
+    [switch]$TumTrafik,
+    [switch]$PortalAtla
+)
+
+. (Join-Path $PSScriptRoot 'ortak.ps1')
+
+$logDosya = Join-Path (Get-GdpiRoot) 'oto_baslat.log'
+function Write-Log([string]$s, [string]$Renk = 'Gray') {
+    $line = "[$(Get-Date -Format 'HH:mm:ss')] $s"
+    Write-Host $line -ForegroundColor $Renk
+    Add-Content -Path $logDosya -Value $line -Encoding UTF8
+}
+function Exit-Hata([string]$s, [int]$Kod = 1) { Write-Log "HATA: $s" 'Red'; exit $Kod }
+
+Add-Content -Path $logDosya -Value "`r`n===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') =====" -Encoding UTF8
+
+# --- 0. On kontroller -------------------------------------------------------
+if (-not $DryRun -and -not (Test-GdpiAdmin)) { Exit-Hata 'Yonetici olarak calistirin (oto_baslat.cmd bunu kendisi ister).' }
+$exe = Get-GdpiExe
+if (-not (Test-Path $exe)) { Exit-Hata "goodbyedpi.exe bulunamadi: $exe (antivirus silmis olabilir)" }
+$exeDizin = Split-Path $exe
+
+if (-not $DryRun) {
+    $svc = Get-GdpiServiceState
+    if ($svc -ne 'yok') { Exit-Hata "GoodbyeDPI hizmeti kurulu (durum: $svc). Iki kopya cakisir. Once service_remove.cmd'yi yonetici olarak calistirin." }
+}
+
+try { $hedef = Read-GdpiHedefler } catch { Exit-Hata $_.Exception.Message }
+$adlar = @($hedef.Testler | ForEach-Object { $_.Ad })
+$kontrolAdlari = @($hedef.Testler | Where-Object { $_.Kontrol } | ForEach-Object { $_.Ad })
+Write-Log "Hedef listesi: $($adlar.Count) adres, $(@($hedef.Testler | ForEach-Object { $_.Grup } | Sort-Object -Unique).Count) grup."
+
+if (-not $PortalAtla) {
+    Write-Log 'Internet baglantisi kontrol ediliyor...'
+    if (-not (Test-GdpiInternet)) {
+        Exit-Hata 'Internet testi basarisiz. Agin giris sayfasi (captive portal) varsa once tarayicidan oturum acin. (Atlamak icin: -PortalAtla)'
+    }
+}
+
+$ag = Get-GdpiAgKimligi
+$profil = $null
+if ($ag -and $ag.Anahtar) {
+    Write-Log "Ag: $($ag.Etiket) (ag gecidi $($ag.Mac))"
+    if (-not $Yeniden) { $profil = Read-GdpiProfil $ag.Anahtar }
+    if ($profil) { Write-Log "Bu ag icin kayitli profil var ($($profil.Tarih)): mod '$($profil.Mod)'. Once o denenecek." 'Cyan' }
+} else {
+    Write-Log 'Ag kimligi (ag gecidi MAC) bulunamadi; profil kaydedilmeyecek.' 'Yellow'
+}
+
+# --- 1. Calisan kopyayi durdur ----------------------------------------------
+function Stop-Gdpi {
+    foreach ($p in @(Get-GdpiRunning)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } }
+    for ($i = 0; $i -lt 20 -and @(Get-GdpiRunning).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
+    if (@(Get-GdpiRunning).Count -gt 0) { Exit-Hata 'Calisan goodbyedpi.exe durdurulamadi.' }
+}
+$eskiKomutlar = @()
+if (@(Get-GdpiRunning).Count -gt 0) {
+    if ($DryRun) {
+        Write-Log 'UYARI: GoodbyeDPI calisiyor; DRY RUN onu durdurmaz. Asagidaki "mevcut durum" GoodbyeDPI acikken olculmustur.' 'Yellow'
+    } else {
+        $eskiKomutlar = @(Get-GdpiCommandLines)
+        Write-Log "$(@(Get-GdpiRunning).Count) calisan GoodbyeDPI kopyasi bulundu, durduruluyor."
+        foreach ($k in $eskiKomutlar) { Write-Log "  eski komut: $k" }
+        Stop-Gdpi
+        ipconfig /flushdns | Out-Null
+    }
+}
+function Restore-Eski {
+    foreach ($k in $eskiKomutlar) { if (Start-GdpiCommandLine $k) { Write-Log "Eski ayar geri baslatildi: $k" 'Yellow' } }
+}
+
+# --- 2. DNS secimi ----------------------------------------------------------
+Write-Log 'DNS sunuculari deneniyor...'
+$tablo = @(); $sonuclar = @{}
+foreach ($c in $Global:GdpiDnsV4) {
+    $r = Test-GdpiResolver $c.Adres $c.Port $adlar
+    $etiket = "$($c.Ad) $($c.Adres):$($c.Port)"
+    $ok = @{}
+    if ($r.Yakalaniyor) { Write-Log "  $etiket -> bu port yolda yakalaniyor, elendi" 'Yellow' }
+    elseif ($r.Ulasilamadi) { Write-Log "  $etiket -> ulasilamiyor" 'Yellow' }
+    else {
+        foreach ($n in $adlar) { $ok[$n] = $r.Sonuc[$n].Ok }
+        $bozuk = @($adlar | Where-Object { -not $ok[$_] })
+        if ($bozuk.Count) { Write-Log "  $etiket -> $($adlar.Count - $bozuk.Count)/$($adlar.Count) (sorunlu: $(($bozuk | ForEach-Object { "$_ [$($r.Sonuc[$_].Aciklama)]" }) -join ', '))" 'Yellow' }
+        else { Write-Log "  $etiket -> $($adlar.Count)/$($adlar.Count)" 'Green' }
+    }
+    $tablo += [pscustomobject]@{ Aday = $etiket; Sonuc = $ok }
+    $sonuclar[$etiket] = @{ Aday = $c; Sonuc = $r }
+    # Eksiksiz bir sunucu bulunduktan sonra da digerleri sorgulanir: CDN'ler ayni ada sunucuya ve
+    # zamana gore farkli (yakin/uzak) IP'ler verir; hepsini test etmek kirilgan modlari eler.
+}
+$dnsSecim = Select-GdpiDns $tablo $adlar
+if (-not $dnsSecim.Secilen) { Restore-Eski; Exit-Hata 'Hicbir DNS sunucusuna ulasilamadi. tani.cmd ile ayrintiya bakin.' }
+$v4 = $sonuclar[$dnsSecim.Secilen].Aday
+$dnsCevap = $sonuclar[$dnsSecim.Secilen].Sonuc
+Write-Log "Secilen DNS: $($dnsSecim.Secilen)$(if (-not $dnsSecim.Tam) { ' (eksikleri var)' })" 'Green'
+if ($dnsSecim.Cozulemeyen.Count) { Write-Log "  Hicbir sunucunun cozemedigi adresler testten cikarildi: $($dnsSecim.Cozulemeyen -join ', ')" 'Yellow' }
+
+$v6 = $null
+if (Test-GdpiHasGlobalIPv6) {
+    foreach ($c in $Global:GdpiDnsV6) {
+        $r = Test-GdpiResolver $c.Adres $c.Port $adlar
+        if (-not $r.Yakalaniyor -and -not $r.Ulasilamadi -and @($adlar | Where-Object { $dnsSecim.Cozulemeyen -notcontains $_ -and -not ($r.Sonuc.ContainsKey($_) -and $r.Sonuc[$_].Ok) }).Count -eq 0) {
+            $v6 = $c; Write-Log "  IPv6 DNS: $($c.Ad) [$($c.Adres)]:$($c.Port)" 'Green'; break
+        }
+    }
+    if (-not $v6) { Write-Log 'UYARI: IPv6 var ama saglam IPv6 DNS bulunamadi; IPv6 DNS yonlendirmesi kapali.' 'Yellow' }
+}
+
+$dnsArgs = @('--dns-addr', $v4.Adres, '--dns-port', "$($v4.Port)")
+if ($v6) { $dnsArgs += @('--dnsv6-addr', $v6.Adres, '--dnsv6-port', "$($v6.Port)") }
+
+# Test edilecek IP'ler: once secilen DNS'in verdikleri, sonra diger sunucularin verdigi FARKLI IP'ler
+# (adres basina en fazla 4). CDN eslesmesi sunucuya ve zamana gore degistigi icin (ornek: ayni CDN adi
+# bir DNS sunucusunda uzak bir IP'ye, digerinde ag icindeki 5 hop uzaktaki bir onbellek sunucusuna cozuldu) tek
+# sunucunun cevabi yaniltici olabilir. Her olcumde ayni IP'ler kullanilir.
+$adIpler = @{}
+$digerleri = @($sonuclar.Keys | Where-Object { $_ -ne $dnsSecim.Secilen } | ForEach-Object { $sonuclar[$_].Sonuc } |
+    Where-Object { -not $_.Yakalaniyor -and -not $_.Ulasilamadi })
+$ekIp = 0
+foreach ($n in $adlar) {
+    if ($dnsSecim.Cozulemeyen -contains $n) { continue }
+    $ipler = New-Object System.Collections.Generic.List[string]
+    if ($dnsCevap.Sonuc.ContainsKey($n)) { foreach ($ip in @($dnsCevap.Sonuc[$n].Ipler | Select-Object -First 2)) { $ipler.Add($ip) } }
+    foreach ($r in $digerleri) {
+        if (-not $r.Sonuc.ContainsKey($n)) { continue }
+        foreach ($ip in @($r.Sonuc[$n].Ipler)) { if ($ipler.Count -lt 4 -and -not $ipler.Contains($ip)) { $ipler.Add($ip); $ekIp++ } }
+    }
+    if ($dnsCevap.Sonuc.ContainsKey($n)) { foreach ($ip in @($dnsCevap.Sonuc[$n].Ipler)) { if ($ipler.Count -lt 4 -and -not $ipler.Contains($ip)) { $ipler.Add($ip) } } }
+    $adIpler[$n] = $ipler.ToArray()
+}
+if ($ekIp) { Write-Log "Diger DNS sunucularindan $ekIp farkli CDN IP'si de teste eklendi." }
+
+function Format-Durumlar($d) {
+    $gruplar = $hedef.Testler | Group-Object Grup
+    foreach ($g in $gruplar) {
+        $kapali = @($g.Group | Where-Object { $d.ContainsKey($_.Ad) -and $d[$_.Ad] -ne 'ACIK' } | ForEach-Object {
+            $detay = ''
+            if ($Global:GdpiSonIpDetay.ContainsKey($_.Ad) -and @($Global:GdpiSonIpDetay[$_.Ad]).Count -gt 1) { $detay = " ($(@($Global:GdpiSonIpDetay[$_.Ad]) -join ' '))" }
+            "$($_.Ad)=$($d[$_.Ad])$detay" })
+        if ($kapali.Count) { Write-Log "    $($g.Name): $($g.Count - $kapali.Count)/$($g.Count) acik  [$($kapali -join ', ')]" 'Yellow' }
+        else { Write-Log "    $($g.Name): $($g.Count)/$($g.Count) acik" }
+    }
+}
+
+# --- 3. GoodbyeDPI kapaliyken olcum -----------------------------------------
+$baslik = 'GoodbyeDPI kapaliyken adresler olculuyor'
+if ($DryRun -and @(Get-GdpiRunning).Count) { $baslik = 'Mevcut durum olculuyor (GoodbyeDPI ACIK)' }
+Write-Log "$baslik..."
+$once = Invoke-GdpiAdresTesti $adIpler
+Format-Durumlar $once
+$engelli = @($once.Keys | Where-Object { $once[$_] -ne 'ACIK' -and $once[$_] -ne 'DNS_YOK' })
+
+# Blacklist dosyasi: exe klasorune duz ad ile yazilir (bosluklu / Turkce karakterli yol sorunlarini onler)
+$blDosyaAdi = 'gdpi_blacklist.txt'
+$blArgs = @()
+if (-not $TumTrafik) {
+    $blArgs = @('--blacklist', $blDosyaAdi)
+    if (-not $DryRun) { [IO.File]::WriteAllText((Join-Path $exeDizin $blDosyaAdi), (($hedef.Blacklist -join "`n") + "`n"), (New-Object Text.ASCIIEncoding)) }
+}
+
+$modlar = @($Global:GdpiModlar)
+if ($profil -and $profil.Mod) { $modlar = @($profil.Mod) + @($modlar | Where-Object { $_ -ne $profil.Mod }) }
+
+if ($DryRun) {
+    Write-Log "DRY RUN - denenecek ilk komut: goodbyedpi.exe $($modlar[0]) $($dnsArgs -join ' ') $($blArgs -join ' ')" 'Cyan'
+    exit 0
+}
+
+# --- 4. Modlari dene --------------------------------------------------------
+function Start-Mod([string]$Mod, [bool]$Blacklist) {
+    $a = @($Mod.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) + $dnsArgs
+    if ($Blacklist) { $a += $blArgs }
+    Write-Log "Baslatiliyor: goodbyedpi.exe $($a -join ' ')" 'Cyan'
+    Start-Process -FilePath $exe -ArgumentList $a -WorkingDirectory $exeDizin | Out-Null
+    Start-Sleep -Seconds 2
+    if (@(Get-GdpiRunning).Count -eq 0) { return $false }
+    ipconfig /flushdns | Out-Null
+    return $true
+}
+function Test-Mod([string]$Mod, [bool]$Blacklist) {
+    if (-not (Start-Mod $Mod $Blacklist)) {
+        Write-Log '  goodbyedpi.exe hemen kapandi (WinDivert/antivirus veya blacklist dosyasi okunamadi?)' 'Red'
+        return $null
+    }
+    $sonra = Invoke-GdpiAdresTesti $adIpler
+    $o = Measure-GdpiMod $once $sonra $kontrolAdlari
+    Format-Durumlar $sonra
+    Write-Log "  acilan: $($o.Acilan.Count)  bozulan: $($o.Bozulan.Count)  hala engelli: $($o.Kalan.Count)  puan: $($o.Puan)"
+    if ($o.Bozulan.Count) { Write-Log "  BOZULAN: $($o.Bozulan -join ', ')" 'Red' }
+    return [pscustomobject]@{ Mod = $Mod; Blacklist = $Blacklist; Olcum = $o; Sonra = $sonra }
+}
+
+$blAcik = -not $TumTrafik
+if ($engelli.Count -eq 0) {
+    Write-Log 'Bu agda listedeki adreslerin hicbiri engelli degil. GoodbyeDPI yine de DNS korumasi icin ilk modla baslatiliyor.' 'Green'
+}
+
+$denemeler = @()
+$secilen = $null
+foreach ($mod in $modlar) {
+    $d = Test-Mod $mod $blAcik
+    if ($d) {
+        $denemeler += $d
+        if ($d.Olcum.Tam) { $secilen = $d; break }
+    }
+    Stop-Gdpi
+}
+
+# Blacklist saglama kontrolu: hicbir mod hicbir seyi acamadiysa, blacklist dosyasi okunmuyor olabilir.
+if (-not $secilen -and $blAcik -and $engelli.Count -gt 0 -and @($denemeler | Where-Object { $_.Olcum.Acilan.Count -gt 0 }).Count -eq 0) {
+    Write-Log 'Hicbir mod engelleri acamadi. Blacklist dosyasinin okunmadigi ihtimaline karsi tum trafik modu deneniyor...' 'Yellow'
+    $d = Test-Mod $modlar[0] $false
+    if ($d) {
+        $denemeler += $d
+        if ($d.Olcum.Acilan.Count -gt 0) { Write-Log 'UYARI: Tum trafik modunda acildi; blacklist bu sistemde calismiyor olabilir.' 'Yellow' }
+    }
+    if (-not ($d -and $d.Olcum.Tam)) { Stop-Gdpi } else { $secilen = $d }
+}
+
+if (-not $secilen) { $secilen = Select-GdpiMod $denemeler }
+if (-not $secilen) {
+    Stop-Gdpi
+    Restore-Eski
+    Exit-Hata 'Hicbir mod engelli adresleri acamadi. tani.cmd raporunu inceleyin veya hedefleri kontrol edin.' 2
+}
+
+# Secilen mod su an calismiyorsa (daha sonraki bir mod denendiyse) yeniden baslat
+if (@(Get-GdpiRunning).Count -eq 0) {
+    if (-not (Start-Mod $secilen.Mod $secilen.Blacklist)) { Restore-Eski; Exit-Hata 'Secilen mod baslatilamadi.' }
+}
+
+# --- 5. Profili kaydet ve ozetle --------------------------------------------
+if ($ag -and $ag.Anahtar) {
+    Save-GdpiProfil $ag.Anahtar ([ordered]@{
+        Surum = $Global:GdpiProfilSurumu; Tarih = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Ag = $ag.Etiket; AgGecidiMac = $ag.Mac
+        DnsV4 = "$($v4.Adres):$($v4.Port)"; DnsV6 = $(if ($v6) { "[$($v6.Adres)]:$($v6.Port)" } else { $null })
+        Mod = $secilen.Mod; Blacklist = $secilen.Blacklist
+        Acilan = $secilen.Olcum.Acilan; HalaEngelli = $secilen.Olcum.Kalan
+    })
+    Write-Log "Ag profili kaydedildi: $(Get-GdpiProfilYolu $ag.Anahtar)"
+}
+
+$kapsam = 'yalnizca hedefler.txt''deki siteler'
+if (-not $secilen.Blacklist) { $kapsam = 'tum trafik' }
+Write-Log ''
+Write-Log "TAMAM. GoodbyeDPI calisiyor. Mod: $($secilen.Mod)  DNS: $($v4.Adres):$($v4.Port)  Kapsam: $kapsam" 'Green'
+if ($secilen.Olcum.Acilan.Count) { Write-Log "  Acilan: $($secilen.Olcum.Acilan -join ', ')" 'Green' }
+if ($secilen.Olcum.Kalan.Count) { Write-Log "  Hala engelli: $($secilen.Olcum.Kalan -join ', ')" 'Yellow' }
+if ($secilen.Blacklist) { Write-Log '  Not: Listede olmayan engelli siteler acilmaz. Eklemek icin hedefler.txt''yi duzenleyin (ya da -TumTrafik kullanin).' }
+Write-Log '  Testler TLS baglantisi seviyesindedir; lutfen asil uygulamada (Discord, Roblox...) da kontrol edin.'
+Write-Log '  GoodbyeDPI penceresini kapatirsaniz devre disi kalir.'
+exit 0

@@ -1,0 +1,46 @@
+# GoodbyeDPI Turkiye - hedef listesi
+#
+# Otomatik baslatici (oto_baslat.cmd) ve tani araci (tani.cmd) bu dosyayi kullanir.
+# Erismek istediginiz bir servis engelliyse kendi grubunu ekleyebilirsiniz.
+#
+# Bicim:
+#   [Grup adi]           yeni bir servis grubu baslatir
+#   alan.adi.com         TEST edilir ve atlatma listesine (blacklist) eklenir
+#   *.alan.com           test EDILMEZ; alan.com ve tum alt alan adlari atlatma listesine eklenir
+#   # ...                yorum
+#
+# Ipucu: Bir site acilip gorseller/medya/guncellemeler gelmiyorsa, o servisin
+# gorsel/medya/CDN alan adlarini da ekleyin (tarayicida F12 > Network sekmesinden gorulebilir).
+#
+# [Kontrol] grubu ozeldir: bu siteler engelli OLMAMALIDIR. Atlatma listesine eklenmez;
+# bir mod bunlari bozarsa o mod cezalandirilir.
+
+[Discord]
+discord.com
+gateway.discord.gg
+cdn.discordapp.com
+media.discordapp.net
+dl.discordapp.net
+updates.discord.com
+*.discord.com
+*.discord.gg
+*.discordapp.com
+*.discordapp.net
+*.discord.media
+
+[Roblox]
+www.roblox.com
+apis.roblox.com
+assetdelivery.roblox.com
+tr.rbxcdn.com
+t0.rbxcdn.com
+c0.rbxcdn.com
+setup.rbxcdn.com
+*.roblox.com
+*.rbxcdn.com
+
+[Kontrol]
+www.google.com
+www.microsoft.com
+github.com
+www.cloudflare.com

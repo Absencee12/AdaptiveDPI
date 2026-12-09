@@ -1,0 +1,6 @@
+# Yeni Windows betikleri CRLF ile cikis yapilir (batch etiketleri LF ile bozulabilir).
+# Upstream betiklere dokunulmamasi icin yalnizca yeni dosyalar listelenir.
+windows/araclar/** text eol=crlf
+windows/oto_baslat.cmd text eol=crlf
+windows/tani.cmd text eol=crlf
+windows/hedefler.txt text eol=crlf
