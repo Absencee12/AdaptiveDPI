@@ -150,6 +150,10 @@ Assert-Esit $true (Test-GdpiHizmetOlcumuKabul $pen ([pscustomobject]@{ Acilan = 
 Assert-Esit $false (Test-GdpiHizmetOlcumuKabul $pen ([pscustomobject]@{ Acilan = @('d', 'w', 't'); Bozulan = @() }) @('w', 't')) 'zorunlu site acilmadiysa kabul edilmez'
 Assert-Esit $false (Test-GdpiHizmetOlcumuKabul $pen ([pscustomobject]@{ Acilan = @('d', 'r'); Bozulan = @('g') }) @('w', 't')) 'bozulma artarsa kabul edilmez'
 Assert-Esit $false (Test-GdpiHizmetOlcumuKabul $pen $null @()) 'olcum yoksa kabul edilmez'
+Assert-Esit $true (Test-GdpiHizmetOlcumuKabul $pen ([pscustomobject]@{ Acilan = @('d', 'r', 'w'); Bozulan = @('t') }) @('w', 't')) 'ornek sitenin bozulmasi hizmeti dusurmez'
+$m4 = Measure-GdpiMod @{ z = 'ZAMAN_ASIMI'; t = 'ACIK' } @{ z = 'ACIK'; t = 'TCP_YOK' } @() @('t')
+Assert-Esit $true $m4.Yeterli 'acik ornek site dustu: yine yeterli'
+Assert-Esit $false $m4.Tam 'acik ornek site dustu: tam degil'
 
 Write-Host 'ConvertTo-GdpiKurulumKoku'
 Assert-Esit 'C:\AdaptiveDPI' (ConvertTo-GdpiKurulumKoku '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt') 'tirnakli yol'

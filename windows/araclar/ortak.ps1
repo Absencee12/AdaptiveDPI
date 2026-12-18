@@ -435,13 +435,14 @@ function Measure-GdpiMod($Once, $Sonra, [string[]]$KontrolAdlari = @(), [string[
     $ceza = 0
     foreach ($b in $bozulan) { if ($KontrolAdlari -contains $b) { $ceza += 100 } else { $ceza += 10 } }
     $zorunluKalan = @($kalan | Where-Object { $OrnekAdlari -notcontains $_ })
+    $zorunluBozulan = @($bozulan | Where-Object { $OrnekAdlari -notcontains $_ })
     return [pscustomobject]@{
         Acilan  = $acilan
         Bozulan = $bozulan
         Kalan   = $kalan
         Puan    = $acilan.Count - $ceza
         Tam     = ($kalan.Count -eq 0 -and $bozulan.Count -eq 0)
-        Yeterli = ($zorunluKalan.Count -eq 0 -and $bozulan.Count -eq 0)
+        Yeterli = ($zorunluKalan.Count -eq 0 -and $zorunluBozulan.Count -eq 0)
     }
 }
 
@@ -482,7 +483,9 @@ function Test-GdpiHizmetOlcumuKabul($Pencere, $Hizmet, [string[]]$OrnekAdlari = 
     if ($null -eq $Hizmet) { return $false }
     $zp = @($Pencere.Acilan | Where-Object { $OrnekAdlari -notcontains $_ }).Count
     $zh = @($Hizmet.Acilan | Where-Object { $OrnekAdlari -notcontains $_ }).Count
-    return ($zh -ge $zp -and @($Hizmet.Bozulan).Count -le @($Pencere.Bozulan).Count)
+    $bp = @($Pencere.Bozulan | Where-Object { $OrnekAdlari -notcontains $_ }).Count
+    $bh = @($Hizmet.Bozulan | Where-Object { $OrnekAdlari -notcontains $_ }).Count
+    return ($zh -ge $zp -and $bh -le $bp)
 }
 
 function Get-GdpiIlkKapsam([string]$Tercih) { return ($Tercih -eq 'Liste') }   # $true = blacklist
