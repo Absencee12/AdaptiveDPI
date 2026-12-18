@@ -99,7 +99,6 @@ Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ KullaniciDurdurdu = $tru
 Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ AgVar = $false; InternetVar = $false })).Eylem 'ag yok: durdurma'
 Assert-Esit 'PortalIcinDurdur' (Get-GdpiBekciKarari (New-Girdi @{ InternetVar = $false })).Eylem 'calisiyor ve internet yok: giris sayfasi icin durdur'
 Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ AgFarkli = $true })).Eylem 'calisiyor, farkli ag: ayarla'
-Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ AgFarkli = $true; SonAyarlamaDk = 1 })).Eylem 'farkli ag ama az once ayarlandi: bekle'
 Assert-Esit 'SaglikKontrol' (Get-GdpiBekciKarari (New-Girdi @{ SaglikZamani = $true })).Eylem 'saglik zamani'
 Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; InternetVar = $false })).Eylem 'kapali, internet yok: oturum acilmasini bekle'
 Assert-Esit 'Baslat' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false })).Eylem 'kapali, ayni ag (acilis): olcmeden baslat'

@@ -58,7 +58,9 @@ if ($ag -and $kayit) { $girdi.AgFarkli = ([bool]$ag.Mac -and "$($kayit.AgGecidiM
 # Internet testi yalnizca karar icin gerekiyorsa yapilir; bilinen seyrek DNS gecikmesi yuzunden
 # "yok" demeden once 10 sn arayla ikinci kez denenir.
 $karar = Get-GdpiBekciKarari ([pscustomobject]$girdi)
+$internetTestEdildi = $false
 if ($h.Bizim -and -not $girdi.KullaniciDurdurdu -and $girdi.AgVar) {
+    $internetTestEdildi = $true
     $girdi.InternetVar = Test-GdpiInternet
     if (-not $girdi.InternetVar) { Start-Sleep -Seconds 10; $girdi.InternetVar = Test-GdpiInternet }
     $karar = Get-GdpiBekciKarari ([pscustomobject]$girdi)
@@ -68,7 +70,7 @@ $agMetni = 'yok'
 if ($ag) { $agMetni = "$($ag.Etiket) / $($ag.Mac) / anahtar $($ag.Anahtar)" }
 $ozet = "hizmet=$($h.Durum) ag=[$agMetni] internet=$($girdi.InternetVar) agFarkli=$($girdi.AgFarkli) -> $($karar.Eylem) ($($karar.Neden))"
 # Her 5 dakikada bir "her sey yolunda" yazmak gunlugu sisirir; yalnizca bir sey yapilacaksa ya da DryRun'da yaz.
-if ($DryRun -or $karar.Eylem -ne 'Hicbir' -or $durum.PortalIcinDurduruldu) { Write-Bekci $ozet }
+if ($DryRun -or $karar.Eylem -ne 'Hicbir' -or $durum.PortalIcinDurduruldu -or ($internetTestEdildi -and ($girdi.AgFarkli -or -not $girdi.InternetVar))) { Write-Bekci $ozet }
 
 # Saglik kontrolu: acik olmasi gereken birkac adresi, GoodbyeDPI acikken Windows uzerinden cozerek
 # (uygulamalarin gercekte kullandigi yol) dener. Donus: kapali adlar (bos dizi = sorun yok), $null = olculemedi.
