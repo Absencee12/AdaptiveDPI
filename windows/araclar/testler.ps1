@@ -240,6 +240,30 @@ Assert-Esit 2 $oz.Count 'iki gecerli satir'
 Assert-Esit ('a' * 64) $oz['AdaptiveDPI/araclar/menu.ps1'] 'ozet kucuk harfe cevrilir'
 Assert-Esit $b64 $oz['AdaptiveDPI-0.4.0.zip'] 'ikili mod isareti (*) atlanir'
 
+Write-Host 'Test-GdpiSurumSorgusuGerekli'
+$simdi = [datetime]'2026-12-18T12:00:00'
+function New-Kayit($Kontrol, $SonHata) { [pscustomobject]@{ Kontrol = $Kontrol; SonHata = $SonHata; Surum = 'v1'; Zip = $null } }
+Assert-Esit $true (Test-GdpiSurumSorgusuGerekli $null $simdi $false) 'onbellek yok: sorulur'
+Assert-Esit $false (Test-GdpiSurumSorgusuGerekli (New-Kayit '2026-12-18T01:00:00' $null) $simdi $false) 'basarili kontrol 24 saatten yeni: sorulmaz'
+Assert-Esit $true (Test-GdpiSurumSorgusuGerekli (New-Kayit '2026-12-17T11:00:00' $null) $simdi $false) 'basarili kontrol 24 saatten eski: sorulur'
+Assert-Esit $false (Test-GdpiSurumSorgusuGerekli (New-Kayit $null '2026-12-18T11:30:00') $simdi $false) 'son deneme 1 saat icinde basarisiz: sorulmaz'
+Assert-Esit $true (Test-GdpiSurumSorgusuGerekli (New-Kayit $null '2026-12-18T10:30:00') $simdi $false) 'basarisizliktan 1 saat sonra: sorulur'
+Assert-Esit $true (Test-GdpiSurumSorgusuGerekli (New-Kayit '2026-12-18T11:00:00' '2026-12-18T11:30:00') $simdi $true) 'Zorla: her zaman sorulur'
+Assert-Esit $true (Test-GdpiSurumSorgusuGerekli ([pscustomobject]@{ Kontrol = '2026-12-18T11:00:00'; Surum = 'v1' }) $simdi $false) 'eski bicim kayit (Zip alani yok): yenilenir'
+
+Write-Host 'Get-GdpiSonSurum cevrimdisi'
+$eskiVeri = $Global:GdpiVeriDizini; $eskiApi = $Global:GdpiGuncellemeApi
+$Global:GdpiVeriDizini = Join-Path $env:TEMP "gdpi_test_$(Get-Random)"
+$Global:GdpiGuncellemeApi = 'http://127.0.0.1:9/yok'
+Assert-Esit '' "$(Get-GdpiSonSurum)" 'ulasilamayan sunucu: bilgi yok'
+$kj = Get-Content (Join-Path $Global:GdpiVeriDizini 'guncelleme.json') -Raw | ConvertFrom-Json
+Assert-Esit $true ([bool]$kj.SonHata) 'basarisiz deneme kaydedilir'
+$sw = [Diagnostics.Stopwatch]::StartNew(); [void](Get-GdpiSonSurum); $sw.Stop()
+Assert-Esit $true ($sw.ElapsedMilliseconds -lt 500) 'bir saat icinde aga tekrar cikilmaz'
+Assert-Esit '' "$(Get-GdpiSonSurum -YalnizOnbellek)" 'yalniz onbellek: bilgi yok'
+Remove-Item $Global:GdpiVeriDizini -Recurse -Force
+$Global:GdpiVeriDizini = $eskiVeri; $Global:GdpiGuncellemeApi = $eskiApi
+
 Write-Host 'Test-GdpiGuncellemeSorulsun'
 $yeniS = [pscustomobject]@{ Surum = 'v0.4.0'; Yeni = $true }
 Assert-Esit $true (Test-GdpiGuncellemeSorulsun $true $yeniS '') 'yeni surum: sorulur'

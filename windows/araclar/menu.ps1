@@ -89,7 +89,7 @@ function Show-Durum {
     foreach ($s in @(Get-GdpiBilinenSorunlar)) { Write-Renkli "  SORUN   : $s" 'Red' }
 
     if (Get-GdpiGuncellemeIzni) {
-        $g = Get-GdpiSonSurum
+        $g = Get-GdpiSonSurum -YalnizOnbellek
         if ($g -and $g.Yeni) { Write-Renkli "  GÜNCELLEME: AdaptiveDPI $($g.Surum) çıktı (sizdeki $($Global:GdpiSurum)). Güncellemek için 11." 'Cyan' }
     }
 

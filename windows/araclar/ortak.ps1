@@ -608,39 +608,63 @@ function Test-GdpiGuncellemeSorulsun([bool]$Izin, $Son, [string]$Atlanan) {
     return ($Son.Surum -ne $Atlanan)
 }
 
-# GitHub'daki son kararli surum. Onbellek: %ProgramData%\AdaptiveDPI\guncelleme.json (24 saat).
-# Donus: @{ Surum; Url; Tarih; Zip; Ozet; ZipAdi; Yeni } ya da $null (ulasilamadi / surum yok).
-# -ApiUrl / -Onek yalnizca test icindir; verilirse onbellek kullanilmaz.
-function Get-GdpiSonSurum([switch]$Zorla, [string]$ApiUrl, [string]$Onek) {
+# Surum bilgisi agdan yeniden sorulsun mu (saf). Basarili kontrolden sonra 24 saat, basarisiz denemeden
+# sonra 1 saat beklenir (cevrimdisi / giris sayfali agda ya da GitHub sinirinda menu yavaslamasin).
+function Test-GdpiSurumSorgusuGerekli($Kayit, [datetime]$Simdi, [bool]$Zorla) {
+    if ($Zorla -or -not $Kayit) { return $true }
+    $ad = @($Kayit.PSObject.Properties.Name)
+    $once = {
+        param($Alan, [double]$Saat)
+        if ($ad -notcontains $Alan -or -not $Kayit.$Alan) { return $false }
+        try { return (($Simdi - [datetime]$Kayit.$Alan).TotalHours -lt $Saat) } catch { return $false }
+    }
+    if (& $once 'SonHata' 1) { return $false }
+    if ($ad -contains 'Zip' -and (& $once 'Kontrol' 24)) { return $false }
+    return $true
+}
+
+# GitHub'daki son kararli surum. Onbellek: %ProgramData%\AdaptiveDPI\guncelleme.json.
+# Donus: @{ Surum; Url; Tarih; Zip; Ozet; ZipAdi; Yeni } ya da $null (bilinmiyor / surum yok).
+#   -Zorla           Onbellegi yok say (menu 11, guncelle.ps1)
+#   -YalnizOnbellek  Aga hic cikma (durum ekrani)
+#   -ApiUrl / -Onek  Yalnizca test icin; verilirse onbellek kullanilmaz.
+function Get-GdpiSonSurum([switch]$Zorla, [switch]$YalnizOnbellek, [string]$ApiUrl, [string]$Onek) {
     $test = [bool]$ApiUrl
     if (-not $ApiUrl) { $ApiUrl = $Global:GdpiGuncellemeApi }
     if (-not $Onek) { $Onek = $Global:GdpiIndirmeOneki }
     $y = Join-Path $Global:GdpiVeriDizini 'guncelleme.json'
     $kayit = $null
     if (-not $test -and (Test-Path $y)) { try { $kayit = Get-Content $y -Raw | ConvertFrom-Json } catch { } }
-    $taze = $false
-    if ($kayit -and $kayit.PSObject.Properties.Name -contains 'Kontrol' -and $kayit.PSObject.Properties.Name -contains 'Zip') {
-        try { $taze = ((Get-Date) - [datetime]$kayit.Kontrol).TotalHours -lt 24 } catch { }
-    }
-    if ($Zorla -or $test -or -not $taze) {
-        $yeniKayit = [ordered]@{ Kontrol = (Get-Date).ToString('o'); Surum = $null; Url = $null; Tarih = $null; Zip = $null; Ozet = $null; ZipAdi = $null }
+    if (-not $YalnizOnbellek -and ($test -or (Test-GdpiSurumSorgusuGerekli $kayit (Get-Date) ([bool]$Zorla)))) {
+        $alanlar = 'Surum', 'Url', 'Tarih', 'Zip', 'Ozet', 'ZipAdi'
+        $yeniKayit = [ordered]@{ Kontrol = $null; SonHata = $null }
+        foreach ($k in $alanlar) { $yeniKayit[$k] = $null }
+        if ($kayit) {
+            foreach ($k in @('Kontrol') + $alanlar) { if ($kayit.PSObject.Properties.Name -contains $k) { $yeniKayit[$k] = $kayit.$k } }
+        }
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             # Istek yalnizca surum bilgisini alir; kullanici ya da ag bilgisi gonderilmez.
             $r = Invoke-RestMethod -Uri $ApiUrl -Headers @{ 'User-Agent' = 'AdaptiveDPI'; Accept = 'application/vnd.github+json' } -TimeoutSec 5 -ErrorAction Stop
             $c = ConvertFrom-GdpiSurumCevabi $r $Onek
-            if ($c) { foreach ($k in 'Surum', 'Url', 'Tarih', 'Zip', 'Ozet', 'ZipAdi') { $yeniKayit[$k] = $c.$k } }
+            foreach ($k in $alanlar) { $yeniKayit[$k] = $(if ($c) { $c.$k } else { $null }) }
+            $yeniKayit.Kontrol = (Get-Date).ToString('o')
         } catch {
-            # 404: henuz surum yayimlanmamis (gecerli cevap). Diger hatalarda eski kayit korunur.
             $kod = $null; try { $kod = [int]$_.Exception.Response.StatusCode } catch { }
-            if ($kod -ne 404) { if ($kayit) { $yeniKayit = $null } else { return $null } }
+            if ($kod -eq 404) {
+                # Henuz surum yayimlanmamis: gecerli cevap
+                foreach ($k in $alanlar) { $yeniKayit[$k] = $null }
+                $yeniKayit.Kontrol = (Get-Date).ToString('o')
+            } else {
+                # Ulasilamadi / sinir: eski bilgi korunur, bir saat yeniden denenmez
+                $yeniKayit.SonHata = (Get-Date).ToString('o')
+            }
         }
-        if ($yeniKayit) {
-            if (-not $test) { try { New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null; ([pscustomobject]$yeniKayit | ConvertTo-Json) | Set-Content $y -Encoding UTF8 } catch { } }
-            $kayit = [pscustomobject]$yeniKayit
-        }
+        if (-not $test) { try { New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null; ([pscustomobject]$yeniKayit | ConvertTo-Json) | Set-Content $y -Encoding UTF8 } catch { } }
+        $kayit = [pscustomobject]$yeniKayit
     }
-    if (-not $kayit -or -not $kayit.Surum) { return $null }
+    if (-not $kayit -or $kayit.PSObject.Properties.Name -notcontains 'Surum' -or -not $kayit.Surum) { return $null }
+    foreach ($k in 'Zip', 'Ozet', 'ZipAdi') { if ($kayit.PSObject.Properties.Name -notcontains $k) { $kayit | Add-Member -NotePropertyName $k -NotePropertyValue $null } }
     return [pscustomobject]@{
         Surum = $kayit.Surum; Url = $kayit.Url; Tarih = $kayit.Tarih; Zip = $kayit.Zip; Ozet = $kayit.Ozet; ZipAdi = $kayit.ZipAdi
         Yeni = ((Compare-GdpiSurum $Global:GdpiSurum $kayit.Surum) -eq -1)
