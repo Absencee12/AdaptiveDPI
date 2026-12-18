@@ -1,0 +1,59 @@
+name: Ağ raporu (bir sitenin açılmadığı ya da yeni bir ağ türü)
+description: tani.cmd raporunu paylaşarak AdaptiveDPI'ın daha fazla ağda çalışmasına yardım edin (KYK/GSB yurtları, kampüs, iş yeri, operatör...)
+title: "[Ağ raporu] "
+labels: ["ag-raporu"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Teşekkürler! AdaptiveDPI ayarlarını ölçümlerden öğrenir; her rapor başka bir ağı destekler hale getirir.
+        Özellikle **KYK/GSB yurtlarından** gelen raporlar çok değerli: bu ağlarda henüz hiç denenmedi.
+
+        **Raporu paylaşmadan önce gizleyin:** `tani_rapor.txt` içinde ağ adınız (SSID), ağ geçidi MAC adresi ve yerel IP'leriniz olabilir. Bunları `xxx` ile değiştirebilirsiniz; teşhis için gerekmezler.
+  - type: dropdown
+    id: ag_turu
+    attributes:
+      label: Ağ türü
+      options:
+        - KYK/GSB yurdu
+        - Üniversite / kampüs (eduroam dahil)
+        - Ev interneti
+        - Mobil hat / hotspot
+        - İş yeri / okul
+        - Kafe / otel / halka açık Wi-Fi
+        - Diğer
+    validations:
+      required: true
+  - type: input
+    id: operator
+    attributes:
+      label: İnternet sağlayıcı (biliyorsanız)
+      placeholder: "ör. Türk Telekom, Turkcell Superonline, Vodafone..."
+  - type: input
+    id: surum
+    attributes:
+      label: AdaptiveDPI sürümü
+      description: Menünün en üstünde yazar (ör. 0.2.0).
+    validations:
+      required: true
+  - type: textarea
+    id: sorun
+    attributes:
+      label: Ne oluyor?
+      description: Hangi site/uygulama açılmıyor, ne bekliyordunuz? Giriş sayfası (captive portal) var mı?
+    validations:
+      required: true
+  - type: textarea
+    id: tani
+    attributes:
+      label: tani_rapor.txt
+      description: Menüden 6'yı (Tanı raporu) seçin ve oluşan tani_rapor.txt dosyasının içeriğini buraya yapıştırın. Kişisel bilgileri gizlemeyi unutmayın.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: gunluk
+    attributes:
+      label: oto_baslat.log (son çalıştırma)
+      description: Menüden 8 ile açılır. Yalnızca son "=====" satırından sonrasını yapıştırın.
+      render: text

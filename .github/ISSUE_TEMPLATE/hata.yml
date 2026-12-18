@@ -1,0 +1,38 @@
+name: Program hatası
+description: Menü, kurulum, hizmet ya da betiklerde bir hata (çökme, yanlış davranış, hata mesajı)
+title: "[Hata] "
+labels: ["hata"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bir site açılmıyorsa lütfen **Ağ raporu** formunu kullanın. Bu form programın kendisindeki hatalar içindir.
+  - type: input
+    id: surum
+    attributes:
+      label: AdaptiveDPI sürümü
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows sürümü
+      placeholder: "ör. Windows 11 24H2"
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: Ne yaptınız, ne oldu?
+      description: Menüde hangi seçeneği seçtiniz, ekranda ne yazdı?
+    validations:
+      required: true
+  - type: textarea
+    id: gunluk
+    attributes:
+      label: oto_baslat.log (son çalıştırma)
+      description: Ağ adı ve MAC adresini gizleyebilirsiniz.
+      render: text
+  - type: input
+    id: antivirus
+    attributes:
+      label: Antivirüs
+      placeholder: "ör. Windows Defender, Kaspersky, ESET..."
