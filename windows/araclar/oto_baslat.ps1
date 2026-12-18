@@ -329,20 +329,32 @@ if ($engelli.Count -eq 0) {
 
 $denemeler = @()
 $secilen = $null
-$ilkMod = $true
-foreach ($mod in $modlar) {
-    # Ilk kapsam: tercihe gore; kayitli profilin modu deneniyorsa ve kapsami gecerliyse onun kapsami
-    $bl = Get-GdpiIlkKapsam $kapsamTercihi
-    if ($ilkMod -and $null -ne $profilKapsami -and $profil.Mod -eq $mod) { $bl = $profilKapsami }
-    $ilkMod = $false
-    $d = Test-Mod $mod $bl
-    if ($d) { $denemeler += $d; if ($d.Olcum.Tam) { $secilen = $d; break } }
+$denenen = @{}          # "mod|bl" -> olcum (ya da $null: exe hemen kapandi)
+function Invoke-Deneme([string]$Mod, [bool]$Bl) {
+    $anahtar = "$Mod|$Bl"
+    if ($denenen.ContainsKey($anahtar)) { return $null }
+    $d = Test-Mod $Mod $Bl
+    $denenen[$anahtar] = $(if ($d) { $d.Olcum } else { $null })
+    if ($d) { $script:denemeler += $d; if ($d.Olcum.Tam) { return $d } }
     Stop-Gdpi
-    if (-not $bl -and (Test-GdpiListeyleDene $kapsamTercihi $(if ($d) { $d.Olcum } else { $null }))) {
-        Write-Log '  Tum siteler kapsaminda normal siteler bozuldu; ayni mod yalnizca hedefler.txt ile deneniyor.' 'Yellow'
-        $d = Test-Mod $mod $true
-        if ($d) { $denemeler += $d; if ($d.Olcum.Tam) { $secilen = $d; break } }
-        Stop-Gdpi
+    return $null
+}
+$ilkBl = Get-GdpiIlkKapsam $kapsamTercihi
+# 0) Kayitli profilin modu ve (gecerliyse) kapsami
+if ($profil -and $profil.Mod) {
+    $pBl = $ilkBl; if ($null -ne $profilKapsami) { $pBl = $profilKapsami }
+    $secilen = Invoke-Deneme $profil.Mod $pBl
+}
+# 1) Tum modlar tercih edilen ilk kapsamla (Otomatik/Tum: tum siteler)
+if (-not $secilen) {
+    foreach ($mod in $modlar) { $secilen = Invoke-Deneme $mod $ilkBl; if ($secilen) { break } }
+}
+# 2) Otomatik: hicbir mod tum sitelerde temiz degilse, normal siteleri bozan modlar yalnizca listeyle
+if (-not $secilen -and $kapsamTercihi -eq 'Otomatik') {
+    $listeyle = @($modlar | Where-Object { Test-GdpiListeyleDene $kapsamTercihi $denenen["$_|False"] })
+    if ($listeyle.Count) {
+        Write-Log 'Hicbir mod tum sitelerde normal siteleri bozmadan calismadi; yalnizca hedefler.txt ile deneniyor.' 'Yellow'
+        foreach ($mod in $listeyle) { $secilen = Invoke-Deneme $mod $true; if ($secilen) { break } }
     }
 }
 
