@@ -155,6 +155,41 @@ $m4 = Measure-GdpiMod @{ z = 'ZAMAN_ASIMI'; t = 'ACIK' } @{ z = 'ACIK'; t = 'TCP
 Assert-Esit $true $m4.Yeterli 'acik ornek site dustu: yine yeterli'
 Assert-Esit $false $m4.Tam 'acik ornek site dustu: tam degil'
 
+Write-Host 'ConvertTo-GdpiAlanAdi'
+Assert-Esit 'www.site.com' (ConvertTo-GdpiAlanAdi 'https://Www.Site.com:443/yol?x=1#a') 'adres sadelestirilir'
+Assert-Esit 'site.com' (ConvertTo-GdpiAlanAdi ' site.com. ') 'bosluk ve sondaki nokta'
+Assert-Esit 'xn--ekisozluk-12b.com' (ConvertTo-GdpiAlanAdi "ek$([char]0x015F)isozluk.com") 'Turkce karakter punycode olur'
+Assert-Esit '' (ConvertTo-GdpiAlanAdi 'merhaba') 'noktasiz ad gecersiz'
+Assert-Esit '' (ConvertTo-GdpiAlanAdi '1.2.3.4') 'IP adresi gecersiz'
+Assert-Esit '' (ConvertTo-GdpiAlanAdi 'a b.com') 'bosluklu ad gecersiz'
+Assert-Esit 'www.site.com *.site.com' ((Get-GdpiSiteSatirlari 'www.site.com') -join ' ') 'www: kok alan adi kurali'
+Assert-Esit 'cdn.x.org *.cdn.x.org' ((Get-GdpiSiteSatirlari 'cdn.x.org') -join ' ') 'alt alan adi'
+
+Write-Host 'Get-GdpiSiteKarari'
+function New-SiteT($SisOk, $DohOk, $Durum, $Tur) { [pscustomobject]@{ Sis = [pscustomobject]@{ Ok = $SisOk; Ipler = @(); Aciklama = 'x' }; Doh = [pscustomobject]@{ Ok = $DohOk; Ipler = @(); Saglayici = 'c' }; Durum = $Durum; Tur = $Tur } }
+Assert-Esit 0 (Get-GdpiSiteKarari (New-SiteT $true $true 'ACIK' 'acik') $true).Kod 'aciliyor'
+Assert-Esit 11 (Get-GdpiSiteKarari (New-SiteT $false $false $null $null) $true).Kod 'alan adi yok'
+Assert-Esit 10 (Get-GdpiSiteKarari (New-SiteT $true $true 'SIFIRLANDI' 'SNI engeli') $true).Kod 'SNI engeli: eklenebilir'
+Assert-Esit $true ((Get-GdpiSiteKarari (New-SiteT $true $true 'SIFIRLANDI' 'SNI engeli') $false).Aciklama -match 'KAPALI') 'SNI engeli, GoodbyeDPI kapali: soylenir'
+Assert-Esit 11 (Get-GdpiSiteKarari (New-SiteT $true $true 'TCP_YOK' 'IP/baglanti engeli') $true).Kod 'IP engeli: GoodbyeDPI acamaz'
+Assert-Esit 11 (Get-GdpiSiteKarari (New-SiteT $true $true 'SERTIFIKA' 'araya girme (sahte sertifika)') $true).Kod 'araya girme: acamaz'
+Assert-Esit 0 (Get-GdpiSiteKarari (New-SiteT $false $true 'ACIK' 'acik') $true).Kod 'DNS engeli ama sunucu acik'
+Assert-Esit $true ((Get-GdpiSiteKarari (New-SiteT $false $true 'ACIK' 'acik') $true).Ad -match 'DNS') 'DNS engeli adlandirilir'
+Assert-Esit 10 (Get-GdpiSiteKarari (New-SiteT $true $true 'ZAMAN_ASIMI' 'belirsiz') $true).Kod 'belirsiz: denenebilir'
+
+Write-Host 'Add-GdpiHedefSatirlari'
+$liste = "# yorum`r`n[A]`r`na.com`r`n`r`n[Kontrol]`r`nk.com`r`n"
+$y1 = Add-GdpiHedefSatirlari $liste 'Eklenen' @('w.com', '*.w.com')
+Assert-Esit $true ($y1.EndsWith("[Eklenen]`r`nw.com`r`n*.w.com`r`n")) 'grup yoksa sona eklenir'
+$y2 = Add-GdpiHedefSatirlari $y1 'Eklenen' @('z.com', '*.z.com')
+Assert-Esit $true ($y2 -match "\[Eklenen\]\r\nw\.com\r\n\*\.w\.com\r\nz\.com\r\n\*\.z\.com") 'var olan gruba eklenir'
+Assert-Esit $y2 (Add-GdpiHedefSatirlari $y2 'Eklenen' @('W.com')) 'zaten olan site tekrar eklenmez'
+$y3 = Add-GdpiHedefSatirlari $liste 'A' @('b.com')
+Assert-Esit $true ($y3 -match "a\.com\r\nb\.com\r\n\r\n\[Kontrol\]") 'ortadaki gruba, sonraki gruptan once eklenir'
+$hl2 = Join-Path $env:TEMP 'gdpi_test_hedefler2.txt'; Set-Content $hl2 $y2 -Encoding ASCII
+$hh2 = Read-GdpiHedefler $hl2; Remove-Item $hl2
+Assert-Esit 'w.com z.com' ((@($hh2.Testler | Where-Object { $_.Ornek }) | ForEach-Object { $_.Ad }) -join ' ') 'Eklenen grubu tercihli (ornek gibi) sayilir'
+
 Write-Host 'ConvertTo-GdpiKurulumKoku'
 Assert-Esit 'C:\AdaptiveDPI' (ConvertTo-GdpiKurulumKoku '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt') 'tirnakli yol'
 Assert-Esit 'C:\X' (ConvertTo-GdpiKurulumKoku 'C:\X\x86\goodbyedpi.exe -9') 'tirnaksiz yol'

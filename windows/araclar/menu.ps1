@@ -27,7 +27,7 @@ function Invoke-Betik([string]$Ad, [string[]]$Argumanlar = @()) {
     $yol = Join-Path $calisma "araclar\$Ad"
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $yol @Argumanlar
     $kod = $LASTEXITCODE
-    if ($kod -ne 0) {
+    if ($kod -ne 0 -and $kod -lt 10) {   # 10+ : site_kontrol sonuc kodlari, hata degil
         Write-Host ''
         Write-Renkli "İşlem tamamlanamadı (kod $kod). Ayrıntı: $(Join-Path $calisma 'oto_baslat.log') (menüde 8)" 'Red'
     }
@@ -90,7 +90,7 @@ function Show-Durum {
 
     $calisma = Get-CalismaKoku
     if ($calisma -ne $kok) {
-        Write-Renkli "  NOT     : Kalıcı kurulum $calisma klasöründe; 1, 2, 6-9 orada çalışır." 'Yellow'
+        Write-Renkli "  NOT     : Kalıcı kurulum $calisma klasöründe; 1, 2, 6-10 orada çalışır." 'Yellow'
         Write-Renkli "            3 kurulu kopyayı bu klasördeki sürümle günceller." 'Yellow'
     }
     Write-Host ''
@@ -230,6 +230,20 @@ function Invoke-HedefDuzenle {
 
 $kapsamAdlari = @{ Otomatik = 'Tüm siteler (sorun olursa yalnızca liste)'; Tum = 'Tüm siteler (her zaman)'; Liste = 'Yalnızca listedeki siteler' }
 
+function Invoke-SiteKontrol {
+    Write-Renkli 'Açılmayan sitenin adresini yazın (örnek: www.site.com ya da https://site.com/sayfa).'
+    $site = (Read-Host 'Site').Trim()
+    if (-not $site) { return }
+    Write-Host ''
+    $kod = Invoke-Betik 'site_kontrol.ps1' @('-Site', $site)
+    if ($kod -eq 10) {
+        Write-Host ''
+        Write-Renkli 'Site listeye eklenip bu ağ için yeniden ayarlanabilir: bu siteyi de açan bir mod aranır (1-2 dakika,' 'Cyan'
+        Write-Renkli 'bu sırada bağlantılar kısa süre kesilebilir). Açan mod bulunamazsa mevcut ayar korunur.' 'Cyan'
+        if (Read-Onay 'Eklensin ve yeniden ayarlansın mı?') { [void](Invoke-Betik 'site_kontrol.ps1' @('-Site', $site, '-Ekle')) }
+    }
+}
+
 function Invoke-KapsamDegistir {
     Write-Renkli "Şu anki kapsam: $($kapsamAdlari[(Get-GdpiKapsamTercihi)])"
     Write-Host ''
@@ -263,6 +277,7 @@ while ($true) {
     Write-Host '  7. Site listesini düzenle (hedefler.txt)'
     Write-Host '  8. Günlüğü aç'
     Write-Host "  9. Kapsam: $($kapsamAdlari[(Get-GdpiKapsamTercihi)]) (değiştir)"
+    Write-Host ' 10. Bir site açılmıyor (kontrol et, gerekirse listeye ekle)'
     Write-Host '  0. Çıkış'
     Write-Host ''
     $s = Read-Host 'Seçiminiz'
@@ -280,6 +295,7 @@ while ($true) {
             if (Test-Path $l) { Start-Process notepad.exe -ArgumentList "`"$l`"" } else { Write-Renkli 'Henüz günlük yok.'; Wait-Tus }
         }
         '9' { Invoke-KapsamDegistir; Wait-Tus }
+        '10' { Invoke-SiteKontrol; Wait-Tus }
         '0' { exit 0 }
         default { }
     }

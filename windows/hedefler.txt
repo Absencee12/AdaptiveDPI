@@ -17,7 +17,7 @@
 #
 # [Ornek] grubu da ozeldir: farkli sunuculardaki (CDN) ve farkli engel turlerindeki birkac ornek
 # engelli site. Bunlari da acan mod tercih edilir; acilamazlarsa ayar yine gecerli sayilir.
-# Kendi onemli sitelerinizi buraya ya da kendi grubunuza ekleyebilirsiniz.
+# [Eklenen] grubu da ayni sekilde calisir; menudeki 10 (Bir site acilmiyor) siteleri buraya ekler.
 
 [Discord]
 discord.com
