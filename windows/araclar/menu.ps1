@@ -10,10 +10,28 @@ $Host.UI.RawUI.WindowTitle = "AdaptiveDPI $($Global:GdpiSurum)"
 
 function Write-Renkli([string]$s, [string]$Renk = 'Gray') { Write-Host $s -ForegroundColor $Renk }
 
+# Kalıcı kurulum başka bir klasördeyse (örn. menü indirilen klasörden açıldı) ayar işlemleri o kopyada
+# yapılır: iki kopya aynı hizmeti yönetemez. 3 (Kalıcı kur) ise kurulu kopyayı bu klasörden günceller.
+function Get-CalismaKoku {
+    $h = Get-GdpiHizmet
+    if ($h.Bizim) {
+        $k = ConvertTo-GdpiKurulumKoku $h.Yol
+        if ($k -and $k.TrimEnd('\') -ine $kok.TrimEnd('\') -and (Test-Path (Join-Path $k 'araclar\oto_baslat.ps1'))) { return $k }
+    }
+    return $kok
+}
+
 function Invoke-Betik([string]$Ad, [string[]]$Argumanlar = @()) {
-    $yol = Join-Path $PSScriptRoot $Ad
+    $calisma = Get-CalismaKoku
+    if ($calisma -ne $kok) { Write-Renkli "Kalıcı kurulumdaki kopya kullanılıyor: $calisma" 'DarkGray' }
+    $yol = Join-Path $calisma "araclar\$Ad"
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $yol @Argumanlar
-    return $LASTEXITCODE
+    $kod = $LASTEXITCODE
+    if ($kod -ne 0) {
+        Write-Host ''
+        Write-Renkli "İşlem tamamlanamadı (kod $kod). Ayrıntı: $(Join-Path $calisma 'oto_baslat.log') (menüde 8)" 'Red'
+    }
+    return $kod
 }
 
 function Read-Onay([string]$Soru) {
@@ -70,9 +88,10 @@ function Show-Durum {
     }
     foreach ($s in @(Get-GdpiBilinenSorunlar)) { Write-Renkli "  SORUN   : $s" 'Red' }
 
-    if ($h.Var -and $h.Bizim -and $h.Yol -and $h.Yol.IndexOf($kok, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
-        Write-Renkli "  NOT     : Kalıcı kurulum başka bir klasörde. Ayar için oradaki AdaptiveDPI.cmd'yi kullanın:" 'Yellow'
-        Write-Renkli "            $($h.Yol)" 'Yellow'
+    $calisma = Get-CalismaKoku
+    if ($calisma -ne $kok) {
+        Write-Renkli "  NOT     : Kalıcı kurulum $calisma klasöründe; 1, 2, 6-9 orada çalışır." 'Yellow'
+        Write-Renkli "            3 kurulu kopyayı bu klasördeki sürümle günceller." 'Yellow'
     }
     Write-Host ''
 }
@@ -202,7 +221,7 @@ function Invoke-Kaldir([switch]$Sessiz) {
 }
 
 function Invoke-HedefDuzenle {
-    $y = Join-Path $kok 'hedefler.txt'
+    $y = Join-Path (Get-CalismaKoku) 'hedefler.txt'
     Write-Renkli 'Not Defteri açılıyor. Kaydedip kapattıktan sonra değişikliklerin geçerli olması için 2''yi seçin.'
     Start-Process notepad.exe -ArgumentList "`"$y`"" -Wait
     try { $h = Read-GdpiHedefler $y; Write-Renkli "Liste geçerli: $(@($h.Testler).Count) test adresi, $(@($h.Blacklist).Count) atlatma kuralı." 'Green' }
@@ -257,7 +276,7 @@ while ($true) {
         '6' { [void](Invoke-Betik 'tani.ps1'); Wait-Tus }
         '7' { Invoke-HedefDuzenle; Wait-Tus }
         '8' {
-            $l = Join-Path $kok 'oto_baslat.log'
+            $l = Join-Path (Get-CalismaKoku) 'oto_baslat.log'
             if (Test-Path $l) { Start-Process notepad.exe -ArgumentList "`"$l`"" } else { Write-Renkli 'Henüz günlük yok.'; Wait-Tus }
         }
         '9' { Invoke-KapsamDegistir; Wait-Tus }

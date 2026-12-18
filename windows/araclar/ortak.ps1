@@ -725,6 +725,15 @@ function Install-GdpiHizmet([string]$Exe, [string[]]$Argumanlar, [string]$Acikla
 }
 
 # Hizmetin hangi ag icin ayarlandigi (menu, farkli bir aga gecildiginde uyarmak icin kullanir)
+# Hizmet komut satirindan kurulum kok klasoru: "C:\X\x86_64\goodbyedpi.exe" ... -> C:\X
+function ConvertTo-GdpiKurulumKoku([string]$Komut) {
+    if (-not $Komut) { return $null }
+    $exe = $null
+    if ($Komut -match '^\s*"([^"]+)"') { $exe = $Matches[1] } elseif ($Komut -match '^\s*(\S+)') { $exe = $Matches[1] }
+    if (-not $exe -or $exe -notmatch '\\goodbyedpi\.exe$') { return $null }
+    return (Split-Path (Split-Path $exe))
+}
+
 function Get-GdpiHizmetKaydiYolu { return (Join-Path $Global:GdpiVeriDizini 'hizmet.json') }
 function Read-GdpiHizmetKaydi {
     $y = Get-GdpiHizmetKaydiYolu
