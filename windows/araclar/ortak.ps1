@@ -475,6 +475,16 @@ function Test-GdpiListeyleDene([string]$Tercih, $TumSitelerOlcumu) {
     if ($null -eq $TumSitelerOlcumu) { return $true }   # tum siteler modu hic calisamadi
     return ($TumSitelerOlcumu.Bozulan.Count -gt 0)
 }
+# Hizmet kurulduktan sonraki dogrulama: hizmet, pencere modundaki olcum kadar ZORUNLU siteyi acmali ve
+# daha fazla sey bozmamali. Ornek sitelerdeki dalgalanma (or. bir sunucunun cevap vermemesi) hizmeti
+# kurulamamis saydirmaz.
+function Test-GdpiHizmetOlcumuKabul($Pencere, $Hizmet, [string[]]$OrnekAdlari = @()) {
+    if ($null -eq $Hizmet) { return $false }
+    $zp = @($Pencere.Acilan | Where-Object { $OrnekAdlari -notcontains $_ }).Count
+    $zh = @($Hizmet.Acilan | Where-Object { $OrnekAdlari -notcontains $_ }).Count
+    return ($zh -ge $zp -and @($Hizmet.Bozulan).Count -le @($Pencere.Bozulan).Count)
+}
+
 function Get-GdpiIlkKapsam([string]$Tercih) { return ($Tercih -eq 'Liste') }   # $true = blacklist
 
 function Select-GdpiMod($Denemeler) {

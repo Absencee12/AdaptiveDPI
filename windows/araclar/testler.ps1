@@ -144,6 +144,13 @@ Assert-Esit 'w.com' (@($hh.Testler | Where-Object { $_.Ornek }) | ForEach-Object
 Assert-Esit $true ($hh.Blacklist -contains 'w.com') 'ornek siteler atlatma listesine eklenir'
 Remove-Item $hl
 
+Write-Host 'Test-GdpiHizmetOlcumuKabul'
+$pen = [pscustomobject]@{ Acilan = @('d', 'r', 'w', 't'); Bozulan = @() }
+Assert-Esit $true (Test-GdpiHizmetOlcumuKabul $pen ([pscustomobject]@{ Acilan = @('d', 'r', 'w'); Bozulan = @() }) @('w', 't')) 'ornek site dalgalanmasi hizmeti dusurmez'
+Assert-Esit $false (Test-GdpiHizmetOlcumuKabul $pen ([pscustomobject]@{ Acilan = @('d', 'w', 't'); Bozulan = @() }) @('w', 't')) 'zorunlu site acilmadiysa kabul edilmez'
+Assert-Esit $false (Test-GdpiHizmetOlcumuKabul $pen ([pscustomobject]@{ Acilan = @('d', 'r'); Bozulan = @('g') }) @('w', 't')) 'bozulma artarsa kabul edilmez'
+Assert-Esit $false (Test-GdpiHizmetOlcumuKabul $pen $null @()) 'olcum yoksa kabul edilmez'
+
 Write-Host 'ConvertTo-GdpiKurulumKoku'
 Assert-Esit 'C:\AdaptiveDPI' (ConvertTo-GdpiKurulumKoku '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt') 'tirnakli yol'
 Assert-Esit 'C:\X' (ConvertTo-GdpiKurulumKoku 'C:\X\x86\goodbyedpi.exe -9') 'tirnaksiz yol'
