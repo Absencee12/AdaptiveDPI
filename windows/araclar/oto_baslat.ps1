@@ -348,7 +348,7 @@ if ($secilen.Blacklist) { Write-Log '  Not: Listede olmayan engelli siteler acil
 Write-Log '  Testler TLS baglantisi seviyesindedir; lutfen asil uygulamada (Discord, Roblox...) da kontrol edin.'
 if ($calismaSekli -eq 'hizmet') {
     Write-Log '  Hizmet Windows acilisinda otomatik baslar. Bu ayar BU AG icin olculdu; baska bir aga gectiginizde'
-    Write-Log '  AdaptiveDPI.cmd menusunden "Bu ag icin yeniden ayarla"yi secin.'
+    Write-Log '  AdaptiveDPI menusunden 2 (Bu ag icin bastan ayarla) secenegini kullanin.'
 } else {
     Write-Log '  GoodbyeDPI penceresini kapatirsaniz devre disi kalir.'
 }
