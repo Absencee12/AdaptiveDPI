@@ -46,21 +46,16 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 
 - Windows 10 veya 11 (Windows PowerShell 5.1 hazır gelir)
 - Yönetici yetkisi (`oto_baslat.cmd` bunu kendisi ister)
-- GoodbyeDPI ve WinDivert ikili dosyaları (aşağıya bakın)
+
+GoodbyeDPI ve WinDivert dosyaları pakete dahildir; resmi [GoodbyeDPI 0.2.3rc3](https://github.com/ValdikSS/GoodbyeDPI/releases/tag/0.2.3rc3) sürümündekilerle birebir aynıdır (özetler `.sha256.txt` dosyasında).
 
 ## Kurulum
 
-1. [Sürümler sayfasından](https://github.com/Absencee12/AdaptiveDPI/releases) `AdaptiveDPI-<sürüm>.zip` dosyasını indirip bir klasöre çıkarın.
+1. [Son sürümün sayfasından](https://github.com/Absencee12/AdaptiveDPI/releases/latest) `AdaptiveDPI-<sürüm>.zip` dosyasını indirip bir klasöre çıkarın.
 2. `AdaptiveDPI.cmd` dosyasına çift tıklayın (yönetici izni ister).
-3. Menüden **1** ile bu oturum için başlatın ya da **3** ile kalıcı olarak kurun.
+3. Menüden **1** ile bu oturum için başlatın ya da **3** ile kalıcı olarak kurun. Kalıcı kurulumdan sonra indirdiğiniz klasörü silebilirsiniz.
 
-<details>
-<summary>Sürümler sayfasında henüz paket yoksa (elle kurulum)</summary>
-
-1. [GoodbyeDPI-Turkey sürümler sayfasından](https://github.com/cagritaskn/GoodbyeDPI-Turkey/releases) ZIP'i indirip bir klasöre çıkarın.
-2. Bu repodaki [`windows/`](windows/) klasöründen `AdaptiveDPI.cmd`, `oto_baslat.cmd`, `tani.cmd`, `hedefler.txt` dosyalarını ve `araclar/` klasörünü aynı klasöre kopyalayın.
-3. `x86_64\goodbyedpi.exe` ile `AdaptiveDPI.cmd` aynı klasörde olmalıdır.
-</details>
+Yeni sürümler menüden kurulur: menü açılınca yeni sürüm varsa sorar (ya da **11**).
 
 ## Kullanım
 
@@ -75,6 +70,7 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 | **5. Kaldır** | Hizmeti, bekçiyi, WinDivert sürücü kaydını ve kısayolu kaldırır; isterseniz kurulum klasörünü de siler. Upstream'in kurduğu `GoodbyeDPI` hizmetini de kaldırır. |
 | **6. Tanı raporu** | Hiçbir şeyi değiştirmeden ağ raporu üretir: hangi DNS bozuk, hangi port yakalanıyor, hangi adres hangi IP'de neden engelli (SNI / IP / sahte sertifika). Sonuç `tani_rapor.txt`'ye yazılır. |
 | **7. Site listesini düzenle** | `hedefler.txt`'yi Not Defteri'nde açar ve kaydettikten sonra biçimini kontrol eder. |
+| **8. Günlüğü aç** | `oto_baslat.log`'u Not Defteri'nde açar: hangi modların denendiği, hangi sitelerin açıldığı ya da bozulduğu. |
 | **9. Kapsam** | Atlatmanın uygulanacağı siteler: **tüm siteler, sorun olursa yalnızca liste** (varsayılan), her zaman tüm siteler ya da yalnızca `hedefler.txt`. |
 | **10. Bir site açılmıyor** | Yazdığınız siteyi dener ve neden açılmadığını söyler: DNS engeli, SNI engeli (GoodbyeDPI aşabilir), IP engeli ya da araya girme (aşamaz). Aşılabilirse siteyi `hedefler.txt`'nin `[Eklenen]` grubuna ekleyip bu siteyi de açan modu arar. |
 | **11. Güncelleme** | Yeni sürüm var mı bakar ve isterseniz kurar. Menü açılınca da (günde en fazla bir kez) kontrol edilir; yeni sürüm varsa "Güncellemek ister misiniz?" diye sorulur. Evet derseniz paket GitHub'dan indirilir, SHA256 özetleri kontrol edilir (bozuk ya da eksik indirme kuruluma dokunmadan reddedilir), yalnızca değişen dosyalar kurulur; site listeniz ve ağ ayarlarınız korunur. Hayır denen sürüm bir daha sorulmaz. Açılış kontrolü 11 ile kapatılabilir. |
@@ -139,8 +135,11 @@ Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Networ
 ## Durum ve yol haritası
 
 - [x] **Otomatik ayar:** engel teşhisi, mod puanlama, ağ profili, blacklist
-- [x] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd`, hizmet olarak kurulum, hazır paket (`paket_olustur.ps1`)
+- [x] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd`, hizmet olarak kurulum, GitHub'da hazır paket
 - [x] **Kendi kendine bakım:** bekçi (ağ değişince yeniden ayar, giriş sayfası koruması, saatlik sağlık kontrolü), bilinen sorunların (Kaspersky, başka DPI araçları, silinmiş dosyalar) tespiti
+- [x] **Site kontrolü:** açılmayan bir sitenin engel türünü söyleme ve listeye ekleyip yeniden ayarlama (menü **10**)
+- [x] **Güncelleme:** menüden doğrulanmış güncelleme, GitHub Actions ile otomatik sürüm yayımlama
+- [ ] KYK/GSB yurtları ve diğer giriş sayfalı ağlarda gerçek ölçümler
 
 Bir site açılmıyorsa ya da AdaptiveDPI'ı yeni bir ağ türünde (özellikle KYK/GSB yurtlarında) denediyseniz, [ağ raporu formuyla](https://github.com/Absencee12/AdaptiveDPI/issues/new?template=ag_raporu.yml) `tani.cmd` çıktısını paylaşın; ayarlar bu ölçümlerle geliştirilir. Paylaşmadan önce raporda ağ adı ve ağ geçidi MAC adresi gibi bilgileri gizleyebilirsiniz.
 
