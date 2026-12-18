@@ -125,6 +125,12 @@ Assert-Esit $true (Test-GdpiListeyleDene 'Otomatik' $null) 'otomatik: tum sitele
 Assert-Esit $false (Test-GdpiListeyleDene 'Tum' $bozan) 'tum: listeye dusme'
 Assert-Esit $false (Test-GdpiListeyleDene 'Liste' $bozan) 'liste: zaten liste'
 
+Write-Host 'ConvertTo-GdpiKurulumKoku'
+Assert-Esit 'C:\AdaptiveDPI' (ConvertTo-GdpiKurulumKoku '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt') 'tirnakli yol'
+Assert-Esit 'C:\X' (ConvertTo-GdpiKurulumKoku 'C:\X\x86\goodbyedpi.exe -9') 'tirnaksiz yol'
+Assert-Esit '' (ConvertTo-GdpiKurulumKoku '"C:\Windows\system32\svchost.exe" -k x') 'goodbyedpi degil'
+Assert-Esit '' (ConvertTo-GdpiKurulumKoku '') 'bos'
+
 Write-Host 'New-GdpiBekciGorevXml'
 $x = [xml](New-GdpiBekciGorevXml 'C:\AdaptiveDPI\araclar\bekci.ps1')
 Assert-Esit 'S-1-5-18' $x.Task.Principals.Principal.UserId 'SYSTEM olarak calisir'
