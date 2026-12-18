@@ -4,6 +4,8 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-lightgrey.svg)](#gereksinimler)
 [![Durum](https://img.shields.io/badge/Durum-deneysel-orange.svg)](#durum-ve-yol-haritası)
 
+**Türkçe** | [English](README.en.md)
+
 **Bulunduğunuz ağı ölçerek kendini ona göre ayarlayan, resmi olmayan bir [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI) fork'u.**
 
 AdaptiveDPI, [GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey)'in üzerine kurulu bir katmandır. Hangi betiğin, hangi modun, hangi DNS'in işe yarayacağını tahmin etmenizi istemez: bunları bulunduğunuz ağda **ölçer**, engelleri açan ve hiçbir şeyi bozmayan ayarı seçer, bir sonraki sefere hatırlar.
