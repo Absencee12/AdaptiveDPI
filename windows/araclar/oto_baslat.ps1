@@ -6,15 +6,18 @@
 #   3) Modlari risk sirasina gore dener; engelli adresleri acan ve hicbir seyi bozmayan ilk modu secer
 #   4) Sonucu bu ag icin profil olarak kaydeder; ayni aga tekrar baglanildiginda once o denenir
 #
-# Varsayilan olarak atlatma yalnizca hedefler.txt'deki alan adlarina uygulanir (--blacklist).
-# Bu, toplu aglarda giris sayfalarinin, kurum servislerinin ve VPN'lerin bozulmasini onler.
+# Kapsam (menu 9 ya da parametreler): varsayilan "Otomatik" - atlatma tum sitelere uygulanir; bir mod
+# normal siteleri (hedefler.txt'deki [Kontrol] ve acik olan diger adresler) bozuyorsa ayni mod yalnizca
+# hedefler.txt'deki alan adlarina (--blacklist) uygulanarak denenir. Boylece toplu aglarda giris
+# sayfalari, kurum servisleri ve VPN'ler bozulmadan en genis calisan kapsam secilir.
 #
 # Yonetici yetkisi GEREKIR. Gunluk: oto_baslat.log
 #
 # Parametreler:
 #   -DryRun      Hicbir seyi durdurmaz/baslatmaz; DNS secimi ve mevcut durumu raporlar (yonetici gerekmez)
 #   -Yeniden     Kayitli ag profilini yok sayar, tum modlari bastan dener
-#   -TumTrafik   Atlatmayi yalnizca listedeki sitelere degil tum trafige uygular (eski davranis)
+#   -TumTrafik   Bu calisma icin kapsam: yalnizca tum siteler (listeye dusmez)
+#   -YalnizListe Bu calisma icin kapsam: yalnizca hedefler.txt'deki siteler
 #   -PortalAtla  Internet (captive portal) kontrolunu atlar
 #   -Hizmet      Secilen ayari Windows hizmeti olarak kurar (Windows acilisinda otomatik baslar).
 #                Bosluksuz bir klasorden calismalidir; menu (AdaptiveDPI.cmd) dosyalari C:\AdaptiveDPI'a kopyalar.
@@ -24,6 +27,7 @@ param(
     [switch]$DryRun,
     [switch]$Yeniden,
     [switch]$TumTrafik,
+    [switch]$YalnizListe,
     [switch]$PortalAtla,
     [switch]$Hizmet,
     [switch]$Bekci      # bekci.ps1 tarafindan arka planda cagrildi (basarisizlikta eski ayar geri baslatilmaz)
@@ -109,8 +113,14 @@ if (-not $PortalAtla) {
     }
 }
 
+$kapsamTercihi = Get-GdpiKapsamTercihi
+if ($TumTrafik) { $kapsamTercihi = 'Tum' } elseif ($YalnizListe) { $kapsamTercihi = 'Liste' }
+$kapsamMetni = @{ Otomatik = 'tum siteler (normal siteler bozulursa yalnizca liste)'; Tum = 'tum siteler'; Liste = 'yalnizca hedefler.txt' }
+Write-Log "Kapsam tercihi: $($kapsamMetni[$kapsamTercihi])"
+
 $ag = Get-GdpiAgKimligi
 $profil = $null
+$profilKapsami = $null
 if ($ag -and $ag.Anahtar) {
     Write-Log "Ag: $($ag.Etiket) (ag gecidi $($ag.Mac), anahtar $($ag.Anahtar))"
     if (-not $Yeniden) {
@@ -121,6 +131,11 @@ if ($ag -and $ag.Anahtar) {
         }
     }
     if ($profil) { Write-Log "Bu ag icin kayitli profil var ($($profil.Tarih)): mod '$($profil.Mod)'. Once o denenecek." 'Cyan' }
+    # Profil baska bir kapsam tercihiyle olculduyse (or. surum 0.3.0'dan once hep listeydi) kapsami
+    # gecerli degildir: modu yine once denenir, kapsam bastan secilir.
+    $pkt = $null; if ($profil -and $profil.PSObject.Properties.Name -contains 'KapsamTercihi') { $pkt = $profil.KapsamTercihi }
+    if ($profil -and "$pkt" -ne $kapsamTercihi) { $profilKapsami = $null }
+    elseif ($profil) { $profilKapsami = [bool]$profil.Blacklist }
 } else {
     Write-Log 'Ag kimligi (ag gecidi MAC) bulunamadi; profil kaydedilmeyecek.' 'Yellow'
 }
@@ -270,17 +285,17 @@ $engelli = @($once.Keys | Where-Object { $once[$_] -ne 'ACIK' -and $once[$_] -ne
 
 # Blacklist dosyasi: exe klasorune duz ad ile yazilir (bosluklu / Turkce karakterli yol sorunlarini onler)
 $blDosyaAdi = 'gdpi_blacklist.txt'
-$blArgs = @()
-if (-not $TumTrafik) {
-    $blArgs = @('--blacklist', $blDosyaAdi)
-    if (-not $DryRun) { [IO.File]::WriteAllText((Join-Path $exeDizin $blDosyaAdi), (($hedef.Blacklist -join "`n") + "`n"), (New-Object Text.ASCIIEncoding)) }
-}
+# (Otomatik kapsamda listeye dusulebilecegi icin her zaman yazilir.)
+$blArgs = @('--blacklist', $blDosyaAdi)
+if (-not $DryRun) { [IO.File]::WriteAllText((Join-Path $exeDizin $blDosyaAdi), (($hedef.Blacklist -join "`n") + "`n"), (New-Object Text.ASCIIEncoding)) }
 
 $modlar = @($Global:GdpiModlar)
 if ($profil -and $profil.Mod) { $modlar = @($profil.Mod) + @($modlar | Where-Object { $_ -ne $profil.Mod }) }
 
 if ($DryRun) {
-    Write-Log "DRY RUN - denenecek ilk komut: goodbyedpi.exe $($modlar[0]) $($dnsArgs -join ' ') $($blArgs -join ' ')" 'Cyan'
+    $ilkBl = Get-GdpiIlkKapsam $kapsamTercihi
+    if ($null -ne $profilKapsami) { $ilkBl = $profilKapsami }
+    Write-Log "DRY RUN - denenecek ilk komut: goodbyedpi.exe $($modlar[0]) $($dnsArgs -join ' ') $(if ($ilkBl) { $blArgs -join ' ' })" 'Cyan'
     exit 0
 }
 
@@ -308,24 +323,31 @@ function Test-Mod([string]$Mod, [bool]$Blacklist) {
     return [pscustomobject]@{ Mod = $Mod; Blacklist = $Blacklist; Olcum = $o; Sonra = $sonra }
 }
 
-$blAcik = -not $TumTrafik
 if ($engelli.Count -eq 0) {
     Write-Log 'Bu agda listedeki adreslerin hicbiri engelli degil. GoodbyeDPI yine de DNS korumasi icin ilk modla baslatiliyor.' 'Green'
 }
 
 $denemeler = @()
 $secilen = $null
+$ilkMod = $true
 foreach ($mod in $modlar) {
-    $d = Test-Mod $mod $blAcik
-    if ($d) {
-        $denemeler += $d
-        if ($d.Olcum.Tam) { $secilen = $d; break }
-    }
+    # Ilk kapsam: tercihe gore; kayitli profilin modu deneniyorsa ve kapsami gecerliyse onun kapsami
+    $bl = Get-GdpiIlkKapsam $kapsamTercihi
+    if ($ilkMod -and $null -ne $profilKapsami -and $profil.Mod -eq $mod) { $bl = $profilKapsami }
+    $ilkMod = $false
+    $d = Test-Mod $mod $bl
+    if ($d) { $denemeler += $d; if ($d.Olcum.Tam) { $secilen = $d; break } }
     Stop-Gdpi
+    if (-not $bl -and (Test-GdpiListeyleDene $kapsamTercihi $(if ($d) { $d.Olcum } else { $null }))) {
+        Write-Log '  Tum siteler kapsaminda normal siteler bozuldu; ayni mod yalnizca hedefler.txt ile deneniyor.' 'Yellow'
+        $d = Test-Mod $mod $true
+        if ($d) { $denemeler += $d; if ($d.Olcum.Tam) { $secilen = $d; break } }
+        Stop-Gdpi
+    }
 }
 
 # Blacklist saglama kontrolu: hicbir mod hicbir seyi acamadiysa, blacklist dosyasi okunmuyor olabilir.
-if (-not $secilen -and $blAcik -and $engelli.Count -gt 0 -and @($denemeler | Where-Object { $_.Olcum.Acilan.Count -gt 0 }).Count -eq 0) {
+if (-not $secilen -and $kapsamTercihi -eq 'Liste' -and $engelli.Count -gt 0 -and @($denemeler | Where-Object { $_.Olcum.Acilan.Count -gt 0 }).Count -eq 0) {
     Write-Log 'Hicbir mod engelleri acamadi. Blacklist dosyasinin okunmadigi ihtimaline karsi tum trafik modu deneniyor...' 'Yellow'
     $d = Test-Mod $modlar[0] $false
     if ($d) {
@@ -413,19 +435,24 @@ if ($ag -and $ag.Anahtar) {
     Save-GdpiProfil $ag.Anahtar ([ordered]@{
         Surum = $Global:GdpiProfilSurumu; Tarih = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Ag = $ag.Etiket; AgGecidiMac = $ag.Mac
         DnsV4 = $dnsEtiket; DnsV6 = $(if ($v6) { "[$($v6.Adres)]:$($v6.Port)" } else { $null })
-        Mod = $secilen.Mod; Blacklist = $secilen.Blacklist
+        Mod = $secilen.Mod; Blacklist = $secilen.Blacklist; KapsamTercihi = $kapsamTercihi
         Acilan = $secilen.Olcum.Acilan; HalaEngelli = $secilen.Olcum.Kalan
     })
     Write-Log "Ag profili kaydedildi: $(Get-GdpiProfilYolu $ag.Anahtar)"
 }
 
 $kapsam = 'yalnizca hedefler.txt''deki siteler'
-if (-not $secilen.Blacklist) { $kapsam = 'tum trafik' }
+if (-not $secilen.Blacklist) { $kapsam = 'tum siteler' }
 Write-Log ''
 Write-Log "TAMAM. GoodbyeDPI calisiyor ($calismaSekli). Mod: $($secilen.Mod)  DNS: $dnsEtiket  Kapsam: $kapsam" 'Green'
 if ($secilen.Olcum.Acilan.Count) { Write-Log "  Acilan: $($secilen.Olcum.Acilan -join ', ')" 'Green' }
 if ($secilen.Olcum.Kalan.Count) { Write-Log "  Hala engelli: $($secilen.Olcum.Kalan -join ', ')" 'Yellow' }
-if ($secilen.Blacklist) { Write-Log '  Not: Listede olmayan engelli siteler acilmaz. Eklemek icin hedefler.txt''yi duzenleyin (ya da -TumTrafik kullanin).' }
+if ($secilen.Blacklist -and $kapsamTercihi -eq 'Otomatik') {
+    Write-Log '  Not: Bu agda tum siteler kapsami normal siteleri bozdugu icin yalnizca hedefler.txt''deki siteler acilir.' 'Yellow'
+    Write-Log '       Baska bir engelli siteyi eklemek icin menuden 7''yi secin.' 'Yellow'
+} elseif ($secilen.Blacklist) {
+    Write-Log '  Not: Kapsam "yalnizca liste": listede olmayan engelli siteler acilmaz. Menuden 9 ile degistirilebilir.'
+}
 Write-Log '  Testler TLS baglantisi seviyesindedir; lutfen asil uygulamada (Discord, Roblox...) da kontrol edin.'
 if ($calismaSekli -eq 'hizmet') {
     if (Test-GdpiBekciKurulu) {

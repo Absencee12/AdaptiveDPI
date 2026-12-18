@@ -44,7 +44,10 @@ function Show-Durum {
     if ($ag -and $ag.Anahtar) {
         $pr = Read-GdpiProfil $ag.Anahtar
         $ek = 'kayıtlı ayar yok, ilk açılışta ölçülecek'
-        if ($pr) { $ek = "kayıtlı ayar: $($pr.Mod) ($($pr.Tarih))" }
+        if ($pr) {
+            $kp = 'tüm siteler'; if ($pr.Blacklist) { $kp = 'yalnızca liste' }
+            $ek = "kayıtlı ayar: $($pr.Mod), $kp ($($pr.Tarih))"
+        }
         Write-Renkli "  Ağ      : $($ag.Etiket) - $ek"
         if ($h.Var -and $h.Bizim) {
             $k = Read-GdpiHizmetKaydi
@@ -206,6 +209,27 @@ function Invoke-HedefDuzenle {
     catch { Write-Renkli "Listede hata var: $($_.Exception.Message)" 'Red' }
 }
 
+$kapsamAdlari = @{ Otomatik = 'Tüm siteler (sorun olursa yalnızca liste)'; Tum = 'Tüm siteler (her zaman)'; Liste = 'Yalnızca listedeki siteler' }
+
+function Invoke-KapsamDegistir {
+    Write-Renkli "Şu anki kapsam: $($kapsamAdlari[(Get-GdpiKapsamTercihi)])"
+    Write-Host ''
+    Write-Host '  1. Tüm siteler, sorun olursa yalnızca liste (önerilen)'
+    Write-Renkli '     Engelli tüm siteler açılır. Bir ağda normal siteler bozulursa (bazı okul/yurt ağları)' 'DarkGray'
+    Write-Renkli '     o ağda kendiliğinden yalnızca hedefler.txt''deki sitelere geçer.' 'DarkGray'
+    Write-Host '  2. Tüm siteler (her zaman)'
+    Write-Host '  3. Yalnızca listedeki siteler (hedefler.txt; en güvenli, toplu ağlar için)'
+    Write-Host ''
+    $s = (Read-Host 'Seçiminiz (boş: değiştirme)').Trim()
+    $yeni = @{ '1' = 'Otomatik'; '2' = 'Tum'; '3' = 'Liste' }[$s]
+    if (-not $yeni) { return }
+    Set-GdpiKapsamTercihi $yeni
+    Write-Renkli "Kapsam: $($kapsamAdlari[$yeni])" 'Green'
+    if (Read-Onay 'Bu ağ için şimdi yeniden ayarlansın mı? (değişiklik ancak böyle geçerli olur)') {
+        [void](Invoke-Betik 'oto_baslat.ps1' @('-Yeniden'))
+    }
+}
+
 # --- Döngü --------------------------------------------------------------------
 if (-not (Test-GdpiAdmin)) { Write-Renkli 'Menü yönetici olarak çalışmalı. AdaptiveDPI.cmd ile açın.' 'Red'; Wait-Tus; exit 1 }
 
@@ -219,6 +243,7 @@ while ($true) {
     Write-Host '  6. Tanı raporu (hiçbir ayarı değiştirmez)'
     Write-Host '  7. Site listesini düzenle (hedefler.txt)'
     Write-Host '  8. Günlüğü aç'
+    Write-Host "  9. Kapsam: $($kapsamAdlari[(Get-GdpiKapsamTercihi)]) (değiştir)"
     Write-Host '  0. Çıkış'
     Write-Host ''
     $s = Read-Host 'Seçiminiz'
@@ -235,6 +260,7 @@ while ($true) {
             $l = Join-Path $kok 'oto_baslat.log'
             if (Test-Path $l) { Start-Process notepad.exe -ArgumentList "`"$l`"" } else { Write-Renkli 'Henüz günlük yok.'; Wait-Tus }
         }
+        '9' { Invoke-KapsamDegistir; Wait-Tus }
         '0' { exit 0 }
         default { }
     }
