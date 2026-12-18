@@ -14,6 +14,10 @@
 #
 # [Kontrol] grubu ozeldir: bu siteler engelli OLMAMALIDIR. Atlatma listesine eklenmez;
 # bir mod bunlari bozarsa o mod cezalandirilir.
+#
+# [Ornek] grubu da ozeldir: farkli sunuculardaki (CDN) ve farkli engel turlerindeki birkac ornek
+# engelli site. Bunlari da acan mod tercih edilir; acilamazlarsa ayar yine gecerli sayilir.
+# Kendi onemli sitelerinizi buraya ya da kendi grubunuza ekleyebilirsiniz.
 
 [Discord]
 discord.com
@@ -38,6 +42,11 @@ c0.rbxcdn.com
 setup.rbxcdn.com
 *.roblox.com
 *.rbxcdn.com
+
+[Ornek]
+www.wattpad.com
+www.torproject.org
+protonvpn.com
 
 [Kontrol]
 www.google.com

@@ -125,6 +125,25 @@ Assert-Esit $true (Test-GdpiListeyleDene 'Otomatik' $null) 'otomatik: tum sitele
 Assert-Esit $false (Test-GdpiListeyleDene 'Tum' $bozan) 'tum: listeye dusme'
 Assert-Esit $false (Test-GdpiListeyleDene 'Liste' $bozan) 'liste: zaten liste'
 
+Write-Host 'Ornek siteler'
+$o2 = @{ z = 'ZAMAN_ASIMI'; w = 'SIFIRLANDI'; k = 'ACIK' }
+$m = Measure-GdpiMod $o2 @{ z = 'ACIK'; w = 'SIFIRLANDI'; k = 'ACIK' } @('k') @('w')
+Assert-Esit $false $m.Tam 'ornek acilmadi: tam degil'
+Assert-Esit $true $m.Yeterli 'ornek acilmadi ama zorunlular acik: yeterli'
+$m2 = Measure-GdpiMod $o2 @{ z = 'ACIK'; w = 'ACIK'; k = 'ACIK' } @('k') @('w')
+Assert-Esit $true $m2.Tam 'ornek de acildi: tam'
+$m3 = Measure-GdpiMod $o2 @{ z = 'SIFIRLANDI'; w = 'ACIK'; k = 'ACIK' } @('k') @('w')
+Assert-Esit $false $m3.Yeterli 'zorunlu acilmadi: yeterli degil'
+$dA = [pscustomobject]@{ Mod = 'A'; Olcum = $m }; $dB = [pscustomobject]@{ Mod = 'B'; Olcum = $m2 }; $dC = [pscustomobject]@{ Mod = 'C'; Olcum = $m3 }
+Assert-Esit 'B' (Select-GdpiMod @($dA, $dB)).Mod 'ornegi de acan mod secilir'
+Assert-Esit 'A' (Select-GdpiMod @($dC, $dA)).Mod 'tam yoksa yeterli olan, puani yuksek olandan once'
+$hl = Join-Path $env:TEMP 'gdpi_test_hedefler.txt'
+Set-Content $hl "[X]`na.com`n[Ornek]`nw.com`n[Kontrol]`nk.com" -Encoding ASCII
+$hh = Read-GdpiHedefler $hl
+Assert-Esit 'w.com' (@($hh.Testler | Where-Object { $_.Ornek }) | ForEach-Object { $_.Ad }) 'Ornek grubu ayristirilir'
+Assert-Esit $true ($hh.Blacklist -contains 'w.com') 'ornek siteler atlatma listesine eklenir'
+Remove-Item $hl
+
 Write-Host 'ConvertTo-GdpiKurulumKoku'
 Assert-Esit 'C:\AdaptiveDPI' (ConvertTo-GdpiKurulumKoku '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt') 'tirnakli yol'
 Assert-Esit 'C:\X' (ConvertTo-GdpiKurulumKoku 'C:\X\x86\goodbyedpi.exe -9') 'tirnaksiz yol'

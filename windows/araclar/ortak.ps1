@@ -95,7 +95,7 @@ function Read-GdpiHedefler([string]$Yol = (Join-Path (Get-GdpiRoot) 'hedefler.tx
         }
         $ad = $s.ToLowerInvariant()
         if (@($testler | Where-Object { $_.Ad -eq $ad }).Count -eq 0) {
-            $testler.Add([pscustomobject]@{ Ad = $ad; Grup = $grup; Kontrol = $kontrol })
+            $testler.Add([pscustomobject]@{ Ad = $ad; Grup = $grup; Kontrol = $kontrol; Ornek = ($grup -eq 'Ornek') })
         }
         if (-not $kontrol) { $bl.Add($ad) }
     }
@@ -420,7 +420,8 @@ function Get-GdpiEngelTuru([string]$Ad, [string]$Ip, [string]$Durum) {
 # ---------------------------------------------------------------------------
 
 # $Once / $Sonra: hashtable Ad -> Durum.  $KontrolAdlari: bozulmamasi gereken adlar.
-function Measure-GdpiMod($Once, $Sonra, [string[]]$KontrolAdlari = @()) {
+# $OrnekAdlari: [Ornek] grubundaki siteler. Acilmalari tercih edilir (Tam) ama sart degildir (Yeterli).
+function Measure-GdpiMod($Once, $Sonra, [string[]]$KontrolAdlari = @(), [string[]]$OrnekAdlari = @()) {
     $acilan = @(); $bozulan = @(); $kalan = @()
     foreach ($ad in $Once.Keys) {
         if ($Once[$ad] -eq 'DNS_YOK') { continue }
@@ -433,12 +434,14 @@ function Measure-GdpiMod($Once, $Sonra, [string[]]$KontrolAdlari = @()) {
     # Kontrol sitelerinin bozulmasi cok daha agir cezalandirilir.
     $ceza = 0
     foreach ($b in $bozulan) { if ($KontrolAdlari -contains $b) { $ceza += 100 } else { $ceza += 10 } }
+    $zorunluKalan = @($kalan | Where-Object { $OrnekAdlari -notcontains $_ })
     return [pscustomobject]@{
         Acilan  = $acilan
         Bozulan = $bozulan
         Kalan   = $kalan
         Puan    = $acilan.Count - $ceza
         Tam     = ($kalan.Count -eq 0 -and $bozulan.Count -eq 0)
+        Yeterli = ($zorunluKalan.Count -eq 0 -and $bozulan.Count -eq 0)
     }
 }
 
@@ -476,6 +479,12 @@ function Get-GdpiIlkKapsam([string]$Tercih) { return ($Tercih -eq 'Liste') }   #
 
 function Select-GdpiMod($Denemeler) {
     foreach ($d in $Denemeler) { if ($d.Olcum.Tam) { return $d } }
+    # Zorunlu siteleri acip hicbir seyi bozmayanlar arasinda en cok ornek site acan (esitlikte once denenen)
+    $yeterli = $null
+    foreach ($d in $Denemeler) {
+        if ($d.Olcum.PSObject.Properties.Name -contains 'Yeterli' -and $d.Olcum.Yeterli -and ($null -eq $yeterli -or $d.Olcum.Puan -gt $yeterli.Olcum.Puan)) { $yeterli = $d }
+    }
+    if ($yeterli) { return $yeterli }
     $enIyi = $null
     foreach ($d in $Denemeler) {
         if ($null -eq $enIyi -or $d.Olcum.Puan -gt $enIyi.Olcum.Puan) { $enIyi = $d }
