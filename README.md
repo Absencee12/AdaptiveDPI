@@ -157,3 +157,10 @@ Bu proje bağımsızdır; yukarıdaki projelerin geliştiricileriyle bir bağlan
 ## Yasal uyarı
 
 Bu yazılım eğitim ve araştırma amaçlıdır. Kullanımından doğan her türlü sorumluluk kullanıcıya aittir. Okul, yurt veya iş yeri gibi kurum ağlarında kullanmadan önce o kurumun kullanım kurallarını kontrol edin.
+
+## Yeni sürüm yayımlama (geliştirici)
+
+1. `windows/araclar/ortak.ps1` içindeki `$Global:GdpiSurum` değerini artırın (örneğin `0.4.0`), commit ve push.
+2. Etiketi gönderin: `git tag v0.4.0` ve `git push origin v0.4.0`.
+
+GitHub Actions (`.github/workflows/release.yml`) sürüm numarasının etiketle aynı olduğunu kontrol eder, ikili dosyaları resmi GoodbyeDPI 0.2.3rc3 sürümünden indirip sabit SHA256 ile doğrular, birim testlerini çalıştırır ve `AdaptiveDPI-<sürüm>.zip` ile `.sha256.txt` dosyalarını yayımlar. Kurulu kopyalardaki menü bu sürümü bulup güncellemeyi önerir. Her push'ta da testler (`testler.yml`) çalışır.

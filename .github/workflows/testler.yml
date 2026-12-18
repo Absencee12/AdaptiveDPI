@@ -1,0 +1,54 @@
+# AdaptiveDPI birim testleri ve betik kontrolleri (Windows PowerShell 5.1)
+
+name: Testler
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'windows/**'
+      - 'paket_olustur.ps1'
+      - '.github/workflows/testler.yml'
+  pull_request:
+    paths:
+      - 'windows/**'
+      - 'paket_olustur.ps1'
+      - '.github/workflows/testler.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testler:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sozdizimi ve kodlama
+        shell: powershell
+        run: |
+          $hata = 0
+          foreach ($f in Get-ChildItem windows\araclar\*.ps1) {
+            $e = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            if ($e.Count) { Write-Host "$($f.Name): $($e[0].Message)"; $hata++ }
+            $b = [IO.File]::ReadAllBytes($f.FullName)
+            $bom = $b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF
+            if ($f.Name -eq 'menu.ps1') {
+              if (-not $bom) { Write-Host 'menu.ps1 UTF-8 BOM ile kaydedilmeli (PowerShell 5.1 Turkce karakterleri bozar)'; $hata++ }
+            } elseif (@($b | Where-Object { $_ -gt 127 }).Count) {
+              Write-Host "$($f.Name): yalnizca ASCII olmali"; $hata++
+            }
+          }
+          foreach ($f in Get-ChildItem windows\*.cmd) {
+            $b = [IO.File]::ReadAllBytes($f.FullName)
+            if ($b.Length -ge 3 -and $b[0] -eq 0xEF) { Write-Host "$($f.Name): BOM olmamali (cmd ilk satiri bozar)"; $hata++ }
+          }
+          if ($hata) { exit 1 }
+
+      - name: Birim testleri
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File windows\araclar\testler.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
