@@ -36,8 +36,8 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 
 ### Güvenli varsayılanlar
 
-- **Yalnızca listedeki sitelere müdahale:** GoodbyeDPI yalnızca `hedefler.txt`'deki alan adlarına uygulanır (`--blacklist`). Okulun giriş sayfası, kurum servisleri ve VPN'ler etkilenmez.
-  > Bu, upstream'den farklı bir davranıştır: listede olmayan engelli bir site açılmaz. Listeye ekleyin ya da `-TumTrafik` ile eski davranışa dönün.
+- **Önce tüm siteler, sorun olursa yalnızca liste:** Varsayılan olarak engelli tüm siteler açılır. Bir ağda bu ayar normal siteleri bozuyorsa (ölçümde `[Kontrol]` siteleri ya da zaten açık olan adresler bozulursa) o ağda atlatma yalnızca `hedefler.txt`'deki alan adlarına uygulanır (`--blacklist`); okulun giriş sayfası, kurum servisleri ve VPN'ler böylece etkilenmez.
+  > Menüdeki **9** ile kapsam "her zaman tüm siteler" ya da "yalnızca liste" olarak sabitlenebilir. Ölçüm yalnızca `hedefler.txt`'deki adreslerle yapılır; listede olmayan bir site bozulursa menüden **9** ile "yalnızca liste"yi seçin.
 - **QUIC engelleme (`-q`):** Uygulamalar GoodbyeDPI'ın işleyebildiği TCP'ye düşer.
 - **Geri dönüş:** Hiçbir ayar çalışmazsa önceki GoodbyeDPI aynen geri başlatılır.
 - **Okunabilir kod:** Her şey PowerShell ve batch ile yazılmıştır; derlenmiş ek bir dosya yoktur.
@@ -75,6 +75,7 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 | **5. Kaldır** | Hizmeti, bekçiyi, WinDivert sürücü kaydını ve kısayolu kaldırır; isterseniz kurulum klasörünü de siler. Upstream'in kurduğu `GoodbyeDPI` hizmetini de kaldırır. |
 | **6. Tanı raporu** | Hiçbir şeyi değiştirmeden ağ raporu üretir: hangi DNS bozuk, hangi port yakalanıyor, hangi adres hangi IP'de neden engelli (SNI / IP / sahte sertifika). Sonuç `tani_rapor.txt`'ye yazılır. |
 | **7. Site listesini düzenle** | `hedefler.txt`'yi Not Defteri'nde açar ve kaydettikten sonra biçimini kontrol eder. |
+| **9. Kapsam** | Atlatmanın uygulanacağı siteler: **tüm siteler, sorun olursa yalnızca liste** (varsayılan), her zaman tüm siteler ya da yalnızca `hedefler.txt`. |
 
 > **Bekçi (kendi kendine bakım):** Kalıcı kurulumla birlikte SYSTEM hesabıyla çalışan bir zamanlanmış görev kurulur. Windows açılışında, her ağ bağlantısında ve 5 dakikada bir şunları yapar:
 > - **Ağ değişince:** Hizmet başka bir ağ için ayarlıysa bu ağ için yeniden ayarlar (kayıtlı ayar varsa birkaç saniyede, yoksa ölçerek).
@@ -90,7 +91,8 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 | Parametre | Anlamı |
 |---|---|
 | `-Yeniden` | Kayıtlı ağ profilini yok sayar, tüm modları baştan dener |
-| `-TumTrafik` | Atlatmayı tüm trafiğe uygular (blacklist kapalı) |
+| `-TumTrafik` | Bu çalışmada yalnızca tüm siteler kapsamını dener (listeye düşmez) |
+| `-YalnizListe` | Bu çalışmada atlatmayı yalnızca `hedefler.txt`'deki sitelere uygular |
 | `-PortalAtla` | Giriş sayfası (captive portal) kontrolünü atlar |
 | `-DryRun` | Hiçbir şeyi başlatmadan DNS seçimini ve mevcut durumu gösterir |
 | `-Hizmet` | Seçilen ayarı Windows hizmeti olarak kurar (boşluksuz bir klasörden; menüdeki **3** bunu `C:\AdaptiveDPI` için yapar) |

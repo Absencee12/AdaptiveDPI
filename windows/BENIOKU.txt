@@ -18,8 +18,9 @@ KULLANIM
 
 ÖNEMLİ
 ------
-- Varsayılan olarak yalnızca hedefler.txt'deki sitelere müdahale edilir (Discord, Roblox...).
-  Başka bir siteyi eklemek için menüden 7'yi seçin.
+- Varsayılan olarak engelli tüm siteler açılır. Bir ağda bu normal siteleri bozarsa o ağda
+  yalnızca hedefler.txt'deki siteler (Discord, Roblox...) açılır; eklemek için menüden 7.
+  Kapsamı menüden 9 ile sabitleyebilirsiniz.
 - Kalıcı kurulumda bekçi, ağ değişince ayarı o ağ için kendisi yeniler. Bir sorun olursa
   menüden 2'yi seçin.
 - Giriş sayfalı ağlarda (KYK/GSB yurtları, kafe, otel) kalıcı kurulumdaki bekçi, internet

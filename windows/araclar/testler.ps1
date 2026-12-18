@@ -113,6 +113,18 @@ Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false
 Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; AgFarkli = $true; ArdisikBasarisiz = 5; BasarisizAyniAg = $false; SonAyarlamaDk = 5 })).Eylem 'baska aga gecildi: hemen ayarla'
 Assert-Esit 'PortalIcinDurdur' (Get-GdpiBekciKarari (New-Girdi @{ InternetVar = $false; ArdisikBasarisiz = 5; BasarisizAyniAg = $true; SonAyarlamaDk = 1 })).Eylem 'geri cekilme giris sayfasi korumasini engellemez'
 
+Write-Host 'Kapsam'
+Assert-Esit $false (Get-GdpiIlkKapsam 'Otomatik') 'otomatik: once tum siteler'
+Assert-Esit $false (Get-GdpiIlkKapsam 'Tum') 'tum: tum siteler'
+Assert-Esit $true (Get-GdpiIlkKapsam 'Liste') 'liste: blacklist'
+$bozan = [pscustomobject]@{ Bozulan = @('www.google.com'); Acilan = @('discord.com'); Kalan = @() }
+$temiz = [pscustomobject]@{ Bozulan = @(); Acilan = @(); Kalan = @('discord.com') }
+Assert-Esit $true (Test-GdpiListeyleDene 'Otomatik' $bozan) 'otomatik: normal site bozulduysa listeyle dene'
+Assert-Esit $false (Test-GdpiListeyleDene 'Otomatik' $temiz) 'otomatik: bozulma yoksa liste bir sey kazandirmaz'
+Assert-Esit $true (Test-GdpiListeyleDene 'Otomatik' $null) 'otomatik: tum siteler modu calisamadiysa listeyle dene'
+Assert-Esit $false (Test-GdpiListeyleDene 'Tum' $bozan) 'tum: listeye dusme'
+Assert-Esit $false (Test-GdpiListeyleDene 'Liste' $bozan) 'liste: zaten liste'
+
 Write-Host 'New-GdpiBekciGorevXml'
 $x = [xml](New-GdpiBekciGorevXml 'C:\AdaptiveDPI\araclar\bekci.ps1')
 Assert-Esit 'S-1-5-18' $x.Task.Principals.Principal.UserId 'SYSTEM olarak calisir'

@@ -445,6 +445,35 @@ function Measure-GdpiMod($Once, $Sonra, [string[]]$KontrolAdlari = @()) {
 # $Denemeler: sira korunmus liste, her eleman @{ Mod; Olcum (Measure-GdpiMod sonucu) }
 # Ilk "Tam" olan secilir; yoksa en yuksek puanli (esitlikte once denenen).
 # Hicbir mod bir sey acmiyorsa ve bozuyorsa Secilen = $null.
+# Kapsam: atlatmanin hangi sitelere uygulanacagi.
+#   Otomatik (varsayilan): once tum siteler; bir mod normal siteleri bozuyorsa ayni mod yalnizca
+#                          hedefler.txt'deki sitelerle denenir.
+#   Tum:   yalnizca tum siteler.   Liste: yalnizca hedefler.txt'deki siteler.
+$Global:GdpiKapsamlar = @('Otomatik', 'Tum', 'Liste')
+function Get-GdpiAyarYolu { return (Join-Path $Global:GdpiVeriDizini 'ayarlar.json') }
+function Get-GdpiKapsamTercihi {
+    $y = Get-GdpiAyarYolu
+    if (Test-Path $y) {
+        try { $k = (Get-Content $y -Raw | ConvertFrom-Json).Kapsam; if ($Global:GdpiKapsamlar -contains $k) { return $k } } catch { }
+    }
+    return 'Otomatik'
+}
+function Set-GdpiKapsamTercihi([string]$Kapsam) {
+    if ($Global:GdpiKapsamlar -notcontains $Kapsam) { throw "Gecersiz kapsam: $Kapsam" }
+    New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null
+    ([pscustomobject]@{ Kapsam = $Kapsam } | ConvertTo-Json) | Set-Content -Path (Get-GdpiAyarYolu) -Encoding UTF8
+}
+
+# Bir mod icin denenecek kapsamlar (Blacklist degerleri, sirayla).
+# Onceki deneme (ayni mod, tum siteler) normal siteleri bozmadiysa listeyle denemek bir sey kazandirmaz:
+# ayni paketler listedeki sitelere de gider. Bu yuzden liste yalnizca bozulma varsa denenir.
+function Test-GdpiListeyleDene([string]$Tercih, $TumSitelerOlcumu) {
+    if ($Tercih -ne 'Otomatik') { return $false }
+    if ($null -eq $TumSitelerOlcumu) { return $true }   # tum siteler modu hic calisamadi
+    return ($TumSitelerOlcumu.Bozulan.Count -gt 0)
+}
+function Get-GdpiIlkKapsam([string]$Tercih) { return ($Tercih -eq 'Liste') }   # $true = blacklist
+
 function Select-GdpiMod($Denemeler) {
     foreach ($d in $Denemeler) { if ($d.Olcum.Tam) { return $d } }
     $enIyi = $null
