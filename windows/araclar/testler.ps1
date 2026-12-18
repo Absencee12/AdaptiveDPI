@@ -69,6 +69,14 @@ Assert-Esit $false (Test-GdpiPublicIPv4 '10.1.2.3') 'ozel ag'
 Assert-Esit $false (Test-GdpiPublicIPv4 '195.175.254.2') 'engel sayfasi'
 Assert-Esit $true (Test-GdpiPublicIPv4 '65.9.9.84') 'public'
 
+Write-Host 'ConvertTo-GdpiCozumSonucu (sistem DNS yedegi)'
+$c = ConvertTo-GdpiCozumSonucu @('10.0.0.5', '65.9.9.84', '65.9.9.84')
+Assert-Esit $true $c.Ok 'public IP varsa basarili'; Assert-Esit '65.9.9.84' ($c.Ipler -join ',') 'ozel IP elenir, tekrarlar birlesir'
+$c = ConvertTo-GdpiCozumSonucu @('195.175.254.2')
+Assert-Esit $false $c.Ok 'yalnizca engel sayfasi IP: basarisiz'; Assert-Esit $true ($c.Aciklama -like '*BOZUK*') 'engel IP: aciklama bozuk der'
+$c = ConvertTo-GdpiCozumSonucu @() 'cozulemedi'
+Assert-Esit $false $c.Ok 'cevapsiz: basarisiz'; Assert-Esit 'cozulemedi' $c.Aciklama 'cevapsiz: hata metni'
+
 Write-Host 'ConvertTo-GdpiKomutSatiri'
 Assert-Esit '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 --set-ttl 3 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt' `
     (ConvertTo-GdpiKomutSatiri 'C:\AdaptiveDPI\x86_64\goodbyedpi.exe' @('-5', '--set-ttl', '3', '-q', '--blacklist', 'C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt')) 'bosluksuz argumanlar'
