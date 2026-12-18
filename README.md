@@ -70,15 +70,20 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 |---|---|
 | **1. Başlat** | Bu ağ için kayıtlı ayar varsa onu dener (birkaç saniye), yoksa ölçerek bulur. Pencere modunda çalışır; GoodbyeDPI penceresi kapanınca durur. Kalıcı kurulum varsa hizmeti günceller. |
 | **2. Baştan ayarla** | Kayıtlı ayarı yok sayar, tüm modları yeniden dener. Başka bir ağa geçtiğinizde ya da bir şey açılmadığında kullanın. |
-| **3. Kalıcı kur** | Dosyaları `C:\AdaptiveDPI` klasörüne kopyalar, bu ağ için ölçülen ayarla Windows hizmeti kurar ve Başlat menüsüne kısayol ekler. Hizmet Windows açılışında otomatik başlar. |
-| **4. Durdur** | GoodbyeDPI'ı durdurur (hizmet kuruluysa bir sonraki açılışta yine başlar). |
-| **5. Kaldır** | Hizmeti, WinDivert sürücü kaydını ve kısayolu kaldırır; isterseniz kurulum klasörünü de siler. Upstream'in kurduğu `GoodbyeDPI` hizmetini de kaldırır. |
+| **3. Kalıcı kur** | Dosyaları `C:\AdaptiveDPI` klasörüne kopyalar, bu ağ için ölçülen ayarla Windows hizmeti kurar, bir **bekçi** görevi ve Başlat menüsü kısayolu ekler. Açılışta hizmeti bekçi başlatır (aşağıya bakın). |
+| **4. Durdur** | GoodbyeDPI'ı durdurur. Bekçi, siz **1**, **2** veya **3** seçene kadar (yeniden başlatmadan sonra da) onu tekrar başlatmaz. |
+| **5. Kaldır** | Hizmeti, bekçiyi, WinDivert sürücü kaydını ve kısayolu kaldırır; isterseniz kurulum klasörünü de siler. Upstream'in kurduğu `GoodbyeDPI` hizmetini de kaldırır. |
 | **6. Tanı raporu** | Hiçbir şeyi değiştirmeden ağ raporu üretir: hangi DNS bozuk, hangi port yakalanıyor, hangi adres hangi IP'de neden engelli (SNI / IP / sahte sertifika). Sonuç `tani_rapor.txt`'ye yazılır. |
 | **7. Site listesini düzenle** | `hedefler.txt`'yi Not Defteri'nde açar ve kaydettikten sonra biçimini kontrol eder. |
 
-> **Kalıcı kurulum hakkında:** Hizmet tek bir ayarla çalışır ve bu ayar kurulumu yaptığınız ağda ölçülür. Farklı bir ağa geçtiğinizde menü bunu fark edip uyarır; sorun varsa **2**'yi seçin. Ağ değişince otomatik yeniden ayar sonraki sürümde gelecek.
+> **Bekçi (kendi kendine bakım):** Kalıcı kurulumla birlikte SYSTEM hesabıyla çalışan bir zamanlanmış görev kurulur. Windows açılışında, her ağ bağlantısında ve 5 dakikada bir şunları yapar:
+> - **Ağ değişince:** Hizmet başka bir ağ için ayarlıysa bu ağ için yeniden ayarlar (kayıtlı ayar varsa birkaç saniyede, yoksa ölçerek).
+> - **Giriş sayfası:** GoodbyeDPI açıkken internet yoksa (oturum açılmamış olabilir) onu durdurur; oturum açıp internet gelince yeniden ayarlayıp başlatır. Açılışta hizmet de ancak internet testi geçtikten sonra başlatılır.
+> - **Sağlık kontrolü:** Saatte bir, açılmış olması gereken birkaç adresi dener; iki kez üst üste sorun görürse (en fazla 6 saatte bir) yeniden ayarlar.
 >
-> Hizmetin adı bilerek upstream ile aynıdır (`GoodbyeDPI`): ikisi aynı anda kurulamaz ve GoodbyeDPI-Turkey'in [kaldırma rehberi](REVERT.md) AdaptiveDPI için de geçerlidir.
+> Ne yaptığı `bekci.log` dosyasına yazılır. Menünün durum ekranı bekçinin durumunu ve bilinen sorunları (Kaspersky, başka bir DPI aracı, antivirüsün sildiği dosyalar) gösterir.
+>
+> Hizmetin adı bilerek upstream ile aynıdır (`GoodbyeDPI`): ikisi aynı anda kurulamaz ve GoodbyeDPI-Turkey'in [kaldırma rehberi](REVERT.md) AdaptiveDPI için de geçerlidir (bekçi görevini ise menüdeki **5** kaldırır).
 
 `oto_baslat.cmd` ve `tani.cmd` menüsüz kullanım için durur. `oto_baslat.cmd` parametreleri (komut satırından):
 
@@ -113,7 +118,7 @@ Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Networ
 
 > Bu bölüm herkese açık bilgilere ve topluluk deneyimlerine dayanır; AdaptiveDPI henüz bir KYK ağında denenmedi. Deneyen olursa `tani.cmd` raporunu paylaşması çok yardımcı olur.
 
-- **Giriş sayfası:** GoodbyeDPI'ın DNS yönlendirmesi, site listesinden bağımsız olarak **tüm** DNS sorgularını yönlendirir. Oturum açılmadan önce bu sorgular dışarı çıkamayabilir ve giriş sayfası (KYK/GSB'de `wifi.gsb.gov.tr`) açılmaz. **1. Başlat** internet testini geçemezse GoodbyeDPI'ı kendisi durdurur ve oturum açmanızı söyler. Kalıcı kurulumda giriş sayfası açılmazsa menüden **4** ile durdurun, oturum açın, sonra **1** ile başlatın.
+- **Giriş sayfası:** GoodbyeDPI'ın DNS yönlendirmesi, site listesinden bağımsız olarak **tüm** DNS sorgularını yönlendirir. Oturum açılmadan önce bu sorgular dışarı çıkamayabilir ve giriş sayfası (KYK/GSB'de `wifi.gsb.gov.tr`) açılmaz. Kalıcı kurulumda bekçi bunu kendisi halleder: internet yoksa GoodbyeDPI'ı durdurur, oturum açınca yeniden başlatır (en geç 5 dakika). **1. Başlat** da internet testini geçemezse GoodbyeDPI'ı durdurup oturum açmanızı söyler.
 - **DNS engeli:** Bazı ağlar tüm DNS trafiğini yakalar. AdaptiveDPI önce standart dışı portlardaki DNS sunucularını dener. Hiçbirine ulaşılamazsa Windows'un DNS'iyle devam eder ve hangi adreslerin DNS düzeyinde engellendiğini HTTPS üzerinden (DoH) kontrol edip günlüğe yazar. Bu durumda GoodbyeDPI DNS engelini aşamaz; Windows'ta şifreli DNS'i (DoH) oturum açtıktan **sonra** açmak gerekir.
 - **TTL mesafesi:** Topluluk raporlarına göre KYK'da DPI cihazı kampüs ağlarına göre daha uzakta olabilir (TTL 3 yetmeyip 5 gerekebilir). AdaptiveDPI sabit TTL'leri 3'ten 6'ya kadar sırayla dener; ayrıca sahte paket kullanmayan bir SNI bölme modu da var.
 - **Discord sesi:** Bazı yurtlarda ses kanallarının kullandığı UDP portları tamamen engelli olabilir. GoodbyeDPI UDP trafiğini değiştirmez; bu durumda mesajlaşma çalışır ama ses bağlanmaz.
@@ -129,7 +134,7 @@ Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Networ
 
 - [x] **Otomatik ayar:** engel teşhisi, mod puanlama, ağ profili, blacklist
 - [x] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd`, hizmet olarak kurulum, hazır paket (`paket_olustur.ps1`)
-- [ ] **Kendi kendine bakım:** ağ değişince yeniden ayar, periyodik sağlık kontrolü, bilinen sorunların (antivirüs, çakışan WinDivert) otomatik tespiti
+- [x] **Kendi kendine bakım:** bekçi (ağ değişince yeniden ayar, giriş sayfası koruması, saatlik sağlık kontrolü), bilinen sorunların (Kaspersky, başka DPI araçları, silinmiş dosyalar) tespiti
 
 Bir site açılmıyorsa ya da AdaptiveDPI'ı yeni bir ağ türünde (özellikle KYK/GSB yurtlarında) denediyseniz, [ağ raporu formuyla](https://github.com/Absencee12/AdaptiveDPI/issues/new?template=ag_raporu.yml) `tani.cmd` çıktısını paylaşın; ayarlar bu ölçümlerle geliştirilir. Paylaşmadan önce raporda ağ adı ve ağ geçidi MAC adresi gibi bilgileri gizleyebilirsiniz.
 

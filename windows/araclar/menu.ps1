@@ -49,10 +49,23 @@ function Show-Durum {
         if ($h.Var -and $h.Bizim) {
             $k = Read-GdpiHizmetKaydi
             if ($k -and $k.AgGecidiMac -and $k.AgGecidiMac -ne $ag.Mac) {
-                Write-Renkli "  UYARI   : Hizmet başka bir ağ için ayarlanmıştı ($($k.Ag)). Bu ağda sorun varsa 2'yi seçin." 'Yellow'
+                $ne = "Bu ağda sorun varsa 2'yi seçin."
+                if (Test-GdpiBekciKurulu) { $ne = 'Bekçi birkaç dakika içinde bu ağ için ayarlayacak.' }
+                Write-Renkli "  UYARI   : Hizmet başka bir ağ için ayarlanmıştı ($($k.Ag)). $ne" 'Yellow'
             }
         }
     } else { Write-Renkli '  Ağ      : bağlantı yok' 'Yellow' }
+
+    if ($h.Var -and $h.Bizim) {
+        if (Test-GdpiKullaniciDurdurdu) { Write-Renkli '  Bekçi   : bekliyor - siz durdurdunuz; 1, 2 veya 3 seçene kadar başlatmaz' 'Yellow' }
+        elseif (Test-GdpiBekciKurulu) {
+            $bd = Read-GdpiBekciDurum
+            $ek = ''
+            if ($bd.PortalIcinDurduruldu) { $ek = ' - internet yok, giriş sayfasında oturum açmanız bekleniyor' }
+            Write-Renkli "  Bekçi   : açık (ağ değişimi, giriş sayfası, sağlık kontrolü)$ek"
+        } else { Write-Renkli '  Bekçi   : kurulu değil - 3 ile kurulur (ağ değişince otomatik ayar)' 'Yellow' }
+    }
+    foreach ($s in @(Get-GdpiBilinenSorunlar)) { Write-Renkli "  SORUN   : $s" 'Red' }
 
     if ($h.Var -and $h.Bizim -and $h.Yol -and $h.Yol.IndexOf($kok, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
         Write-Renkli "  NOT     : Kalıcı kurulum başka bir klasörde. Ayar için oradaki AdaptiveDPI.cmd'yi kullanın:" 'Yellow'
@@ -72,9 +85,15 @@ function Stop-Hepsi {
 }
 
 function Invoke-Durdur {
+    if (Test-GdpiKilitMesgul) { Write-Renkli 'Şu an bir ayarlama çalışıyor (bekçi ya da başka bir pencere). Biraz bekleyip tekrar deneyin.' 'Yellow'; return }
+    # Önce işaret: bekçi bu arada çalışırsa yeniden başlatmasın
+    Set-GdpiKullaniciDurdurdu $true
     if (Stop-Hepsi) { Write-Renkli 'GoodbyeDPI durduruldu.' 'Green' } else { Write-Renkli 'Bazı goodbyedpi.exe kopyaları durdurulamadı.' 'Red' }
     $h = Get-GdpiHizmet
-    if ($h.Var) { Write-Renkli 'Not: Kalıcı hizmet bir sonraki Windows açılışında yine başlar. Tamamen kaldırmak için 5''i seçin.' }
+    if ($h.Var) {
+        if (Test-GdpiBekciKurulu) { Write-Renkli 'Bekçi, siz 1, 2 veya 3 seçene kadar GoodbyeDPI''ı yeniden başlatmayacak (Windows yeniden başlasa bile).' }
+        else { Write-Renkli 'Not: Kalıcı hizmet bir sonraki Windows açılışında yine başlar. Tamamen kaldırmak için 5''i seçin.' }
+    }
 }
 
 function Invoke-KaliciKur {
@@ -87,14 +106,15 @@ function Invoke-KaliciKur {
 
     $hedef = $Global:GdpiKurulumDizini
     if ($kok.TrimEnd('\') -ieq $hedef.TrimEnd('\')) {
+        Install-Bekci $hedef
         [void](Invoke-Betik 'oto_baslat.ps1' @('-Hizmet'))
         return
     }
 
     Write-Renkli "AdaptiveDPI şu klasöre kopyalanıp Windows hizmeti olarak kurulacak: $hedef"
     Write-Renkli 'Bu klasörden (indirdiğiniz yerden) hizmet kurulmaz; çünkü taşınabilir, silinebilir veya OneDrive ile senkronize olabilir.' 'DarkGray'
-    Write-Renkli 'Giriş sayfalı ağlarda (KYK/GSB yurtları, kafe, otel): hizmet açıkken giriş sayfası açılmayabilir.' 'Yellow'
-    Write-Renkli 'Öyle olursa menüden 4 (Durdur) ile durdurun, oturum açın, sonra 1 ile yeniden başlatın.' 'Yellow'
+    Write-Renkli 'Bir bekçi görevi de kurulur: ağ değişince bu ağ için yeniden ayarlar; giriş sayfalı ağlarda (KYK/GSB yurtları,' 'DarkGray'
+    Write-Renkli 'kafe, otel) internet yoksa GoodbyeDPI''ı durdurur ve oturum açtıktan sonra yeniden başlatır.' 'DarkGray'
     if ((Test-Path $hedef) -and -not (Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)) -and @(Get-ChildItem $hedef -Force).Count) {
         Write-Renkli "HATA: $hedef zaten var ve AdaptiveDPI'a ait değil. Klasörü boşaltın veya başka bir adla değiştirin." 'Red'
         return
@@ -133,6 +153,7 @@ function Invoke-KaliciKur {
         Write-Renkli 'Başlat menüsüne "AdaptiveDPI" kısayolu eklendi.' 'Green'
     } catch { Write-Renkli "Başlat menüsü kısayolu oluşturulamadı: $($_.Exception.Message)" 'Yellow' }
 
+    Install-Bekci $hedef
     Write-Host ''
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $hedef 'araclar\oto_baslat.ps1') -Hizmet
     Write-Host ''
@@ -140,11 +161,22 @@ function Invoke-KaliciKur {
     Write-Renkli 'İndirdiğiniz klasörü artık silebilirsiniz.' 'Cyan'
 }
 
+function Install-Bekci([string]$Hedef) {
+    # Hizmetten ÖNCE kurulur: hizmet böylece "elle başlat" olarak oluşturulur ve açılışta bekçiyi bekler.
+    try {
+        Install-GdpiBekci (Join-Path $Hedef 'araclar\bekci.ps1')
+        Write-Renkli 'Bekçi kuruldu: ağ değişince otomatik ayar, giriş sayfası koruması, saatlik sağlık kontrolü.' 'Green'
+    } catch { Write-Renkli "Bekçi kurulamadı: $($_.Exception.Message). Hizmet bekçisiz (açılışta kendisi başlayarak) kurulacak." 'Yellow' }
+}
+
 function Invoke-Kaldir([switch]$Sessiz) {
     if (-not $Sessiz) {
-        Write-Renkli 'GoodbyeDPI hizmeti, WinDivert sürücü kaydı ve Başlat menüsü kısayolu kaldırılacak.'
+        Write-Renkli 'GoodbyeDPI hizmeti, bekçi, WinDivert sürücü kaydı ve Başlat menüsü kısayolu kaldırılacak.'
         if (-not (Read-Onay 'Devam edilsin mi?')) { return }
     }
+    # Bekçi önce: kaldırma sırasında hizmeti yeniden başlatmasın
+    Remove-GdpiBekci
+    foreach ($y in (Get-GdpiBekciDurumYolu), (Get-GdpiDurdurmaIsaretiYolu)) { if (Test-Path $y) { Remove-Item $y -Force } }
     [void](Stop-Hepsi)
     try { Remove-GdpiHizmet; Write-Renkli 'Hizmet kaldırıldı (ya da zaten yoktu).' 'Green' } catch { Write-Renkli $_.Exception.Message 'Red' }
     Remove-GdpiWinDivert

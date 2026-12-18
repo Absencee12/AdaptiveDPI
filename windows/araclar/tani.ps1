@@ -37,6 +37,9 @@ Out-Baslik '2. GoodbyeDPI'
 $proc = @(Get-GdpiRunning)
 Out-Rapor "Calisan goodbyedpi.exe: $(if ($proc.Count) { ($proc | ForEach-Object { "PID $($_.Id)" }) -join ', ' } else { 'yok' })"
 Out-Rapor "GoodbyeDPI hizmeti: $(Get-GdpiServiceState)"
+$bekciVar = Test-GdpiBekciKurulu
+Out-Rapor "Bekci (zamanlanmis gorev): $(if ($bekciVar) { 'kurulu' } else { 'yok veya gorulemiyor (yonetici degilseniz normal)' })$(if (Test-GdpiKullaniciDurdurdu) { ' - kullanici durdurdu' })"
+foreach ($s in @(Get-GdpiBilinenSorunlar)) { Out-Rapor "SORUN: $s" 'Red'; $oneriler.Add($s) }
 if (-not (Test-Path (Get-GdpiExe))) { Out-Rapor "goodbyedpi.exe BULUNAMADI: $(Get-GdpiExe)" 'Red'; $oneriler.Add('goodbyedpi.exe silinmis; antivirus dislamalarina klasoru ekleyip ZIP''i yeniden cikarin.') }
 if ($proc.Count) { Out-Rapor 'NOT: GoodbyeDPI acik. Asagidaki sonuclar GoodbyeDPI ACIKKEN olculmustur.' 'Yellow' }
 

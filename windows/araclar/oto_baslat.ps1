@@ -25,12 +25,14 @@ param(
     [switch]$Yeniden,
     [switch]$TumTrafik,
     [switch]$PortalAtla,
-    [switch]$Hizmet
+    [switch]$Hizmet,
+    [switch]$Bekci      # bekci.ps1 tarafindan arka planda cagrildi (basarisizlikta eski ayar geri baslatilmaz)
 )
 
 . (Join-Path $PSScriptRoot 'ortak.ps1')
 
 $logDosya = Join-Path (Get-GdpiRoot) 'oto_baslat.log'
+Limit-GdpiGunluk $logDosya
 function Write-Log([string]$s, [string]$Renk = 'Gray') {
     $line = "[$(Get-Date -Format 'HH:mm:ss')] $s"
     Write-Host $line -ForegroundColor $Renk
@@ -42,6 +44,15 @@ Add-Content -Path $logDosya -Value "`r`n===== $(Get-Date -Format 'yyyy-MM-dd HH:
 
 # --- 0. On kontroller -------------------------------------------------------
 if (-not $DryRun -and -not (Test-GdpiAdmin)) { Exit-Hata 'Yonetici olarak calistirin (oto_baslat.cmd bunu kendisi ister).' }
+if ($Bekci) { Write-Log 'Bekci tarafindan arka planda baslatildi.' }
+$kilit = $null
+if (-not $DryRun) {
+    $kilit = Enter-GdpiKilit
+    if ($null -eq $kilit) { Exit-Hata 'Baska bir AdaptiveDPI ayarlamasi su an calisiyor (menu ya da bekci). Bitmesini bekleyip tekrar deneyin.' 3 }
+    # Kullanici kendisi baslattiysa "Durdur" isareti kalkar; bekci yeniden devreye girer.
+    if (-not $Bekci) { Set-GdpiKullaniciDurdurdu $false }
+    foreach ($s in @(Get-GdpiBilinenSorunlar)) { Write-Log "UYARI: $s" 'Yellow' }
+}
 $exe = Get-GdpiExe
 if (-not (Test-Path $exe)) { Exit-Hata "goodbyedpi.exe bulunamadi: $exe (antivirus silmis olabilir)" }
 $exeDizin = Split-Path $exe
@@ -96,8 +107,14 @@ if (-not $PortalAtla) {
 $ag = Get-GdpiAgKimligi
 $profil = $null
 if ($ag -and $ag.Anahtar) {
-    Write-Log "Ag: $($ag.Etiket) (ag gecidi $($ag.Mac))"
-    if (-not $Yeniden) { $profil = Read-GdpiProfil $ag.Anahtar }
+    Write-Log "Ag: $($ag.Etiket) (ag gecidi $($ag.Mac), anahtar $($ag.Anahtar))"
+    if (-not $Yeniden) {
+        $profil = Read-GdpiProfil $ag.Anahtar
+        if (-not $profil) {
+            $profil = Find-GdpiProfilByMac $ag.Mac
+            if ($profil) { Write-Log "  Profil ag gecidi MAC'inden bulundu (kayitli ad: $($profil.Ag))." }
+        }
+    }
     if ($profil) { Write-Log "Bu ag icin kayitli profil var ($($profil.Tarih)): mod '$($profil.Mod)'. Once o denenecek." 'Cyan' }
 } else {
     Write-Log 'Ag kimligi (ag gecidi MAC) bulunamadi; profil kaydedilmeyecek.' 'Yellow'
@@ -128,6 +145,9 @@ if (@(Get-GdpiRunning).Count -gt 0) {
     }
 }
 function Restore-Eski {
+    # Bekci yeni bir aga gecildigi icin ayarliyorsa eski ayar baska bir agindir; geri baslatmak yerine
+    # kapali birakilir (bekci internet gelince / bir sonraki turda tekrar dener).
+    if ($Bekci) { Write-Log 'Bekci modu: eski ayar geri baslatilmadi; GoodbyeDPI kapali.' 'Yellow'; return }
     if ($eskiHizmetCalisiyordu) {
         try { Start-Service $Global:GdpiHizmetAdi -ErrorAction Stop; Write-Log 'Hizmet eski ayariyla geri baslatildi.' 'Yellow' }
         catch { Write-Log "Hizmet geri baslatilamadi: $($_.Exception.Message)" 'Red' }

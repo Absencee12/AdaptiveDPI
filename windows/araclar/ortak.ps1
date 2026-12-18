@@ -61,7 +61,7 @@ $Global:GdpiEngelIPleri = @('195.175.254.2')
 $Global:GdpiVeriDizini = Join-Path $env:ProgramData 'AdaptiveDPI'
 $Global:GdpiProfilSurumu = 1
 
-$Global:GdpiSurum = '0.2.0'
+$Global:GdpiSurum = '0.3.0'
 
 # Kalici kurulum. Hizmet adi bilerek upstream ile ayni ("GoodbyeDPI"): iki hizmet ayni anda
 # kurulamaz, upstream'in service_remove.cmd'si ve REVERT.md rehberi AdaptiveDPI'i da kaldirir.
@@ -466,14 +466,24 @@ function Get-GdpiAgKimligi {
     $rota = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
         Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
     if (-not $rota) { return $null }
-    $komsu = Get-NetNeighbor -IPAddress $rota.NextHop -InterfaceIndex $rota.ifIndex -ErrorAction SilentlyContinue | Select-Object -First 1
+    # Ag gecidinin MAC adresi. Baglantidan hemen sonra (bekci ag olayinda) komsu tablosu bos olabilir:
+    # ag gecidine ping atilip birkac kez tekrar denenir.
     $mac = $null
-    if ($komsu -and $komsu.LinkLayerAddress -and $komsu.LinkLayerAddress -ne '00-00-00-00-00-00') { $mac = $komsu.LinkLayerAddress }
-    $ad = (Get-NetAdapter -InterfaceIndex $rota.ifIndex -ErrorAction SilentlyContinue).Name
+    for ($i = 0; $i -lt 4 -and -not $mac; $i++) {
+        $komsu = Get-NetNeighbor -IPAddress $rota.NextHop -InterfaceIndex $rota.ifIndex -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($komsu -and $komsu.LinkLayerAddress -and $komsu.LinkLayerAddress -ne '00-00-00-00-00-00' -and "$($komsu.State)" -ne 'Unreachable') { $mac = $komsu.LinkLayerAddress; break }
+        try { [void](Test-Connection -ComputerName $rota.NextHop -Count 1 -Quiet -ErrorAction SilentlyContinue) } catch { }
+        Start-Sleep -Milliseconds 500
+    }
+    # Ag adi: varsayilan rotanin arayuzundeki ag profili adi (Wi-Fi'da SSID). SYSTEM hesabiyla ve konum
+    # izni kapaliyken de calisir; netsh wlan (konum izni isteyebilir) yalnizca yedektir.
     $ssid = $null
-    $m = (netsh wlan show interfaces 2>$null | Select-String '^\s+SSID\s+:\s+(.+)$' | Select-Object -First 1)
-    if ($m) { $ssid = $m.Matches[0].Groups[1].Value.Trim() }
-    $etiket = $ad
+    try { $ssid = (Get-NetConnectionProfile -InterfaceIndex $rota.ifIndex -ErrorAction Stop | Select-Object -First 1).Name } catch { }
+    if (-not $ssid) {
+        $m = (netsh wlan show interfaces 2>$null | Select-String '^\s+SSID\s+:\s+(.+)$' | Select-Object -First 1)
+        if ($m) { $ssid = $m.Matches[0].Groups[1].Value.Trim() }
+    }
+    $etiket = (Get-NetAdapter -InterfaceIndex $rota.ifIndex -ErrorAction SilentlyContinue).Name
     if ($ssid) { $etiket = $ssid }
     if (-not $mac) { return [pscustomobject]@{ Etiket = $etiket; Mac = $null; Anahtar = $null } }
     $sha = [Security.Cryptography.SHA1]::Create()
@@ -492,6 +502,18 @@ function Read-GdpiProfil([string]$Anahtar) {
         if ($p.Surum -ne $Global:GdpiProfilSurumu) { return $null }
         return $p
     } catch { return $null }
+}
+
+# Anahtarla bulunamazsa ag gecidi MAC'ine gore arar (ag adi farkli kaynaktan okunmus olabilir).
+# Ayni MAC'i paylasan birden fazla profil varsa (or. HSRP sanal MAC'i, kurumlarda yaygin) hicbiri secilmez.
+function Find-GdpiProfilByMac([string]$Mac) {
+    if (-not $Mac) { return $null }
+    $d = Join-Path $Global:GdpiVeriDizini 'profiller'
+    if (-not (Test-Path $d)) { return $null }
+    $eslesen = @(Get-ChildItem $d -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object {
+        try { $p = Get-Content $_.FullName -Raw | ConvertFrom-Json; if ($p.Surum -eq $Global:GdpiProfilSurumu -and $p.AgGecidiMac -eq $Mac) { $p } } catch { } })
+    if ($eslesen.Count -eq 1) { return $eslesen[0] }
+    return $null
 }
 
 function Save-GdpiProfil([string]$Anahtar, $Veri) {
@@ -652,11 +674,18 @@ function Remove-GdpiWinDivert {
 }
 
 # Hizmeti (yeniden) olusturur ve baslatir. Komut satiri tam olarak geri okunup karsilastirilir.
+# Bekci kuruluysa hizmeti o baslatir (internet/giris sayfasi kontrolunden SONRA); bu yuzden hizmet
+# Windows acilisinda kendiliginden baslamaz (Manual). Bekci yoksa eski davranis: Automatic.
+function Get-GdpiHizmetBaslangicTuru {
+    if (Test-GdpiBekciKurulu) { return 'Manual' }
+    return 'Automatic'
+}
+
 function Install-GdpiHizmet([string]$Exe, [string[]]$Argumanlar, [string]$Aciklama) {
     $komut = ConvertTo-GdpiKomutSatiri $Exe $Argumanlar
     Remove-GdpiHizmet
     New-Service -Name $Global:GdpiHizmetAdi -BinaryPathName $komut -DisplayName 'GoodbyeDPI (AdaptiveDPI)' `
-        -Description "$($Global:GdpiHizmetIsareti): $Aciklama" -StartupType Automatic -ErrorAction Stop | Out-Null
+        -Description "$($Global:GdpiHizmetIsareti): $Aciklama" -StartupType (Get-GdpiHizmetBaslangicTuru) -ErrorAction Stop | Out-Null
     $h = Get-GdpiHizmet
     if ($h.Yol -ne $komut) { throw "Hizmet komut satiri beklenenden farkli kaydedildi: [$($h.Yol)]" }
     # Cokerse 5 sn sonra yeniden baslat (gunluk sayac)
@@ -676,4 +705,170 @@ function Read-GdpiHizmetKaydi {
 function Save-GdpiHizmetKaydi($Veri) {
     New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null
     ($Veri | ConvertTo-Json -Depth 4) | Set-Content -Path (Get-GdpiHizmetKaydiYolu) -Encoding UTF8
+}
+
+# ---------------------------------------------------------------------------
+# BEKCI (kendi kendine bakim: ag degisimi, giris sayfasi, saglik kontrolu)
+# ---------------------------------------------------------------------------
+
+$Global:GdpiBekciGorevAdi = 'AdaptiveDPI Bekci'
+$Global:GdpiKilitAdi = 'Global\AdaptiveDPI-oto-baslat'
+
+# Ayni anda tek oto_baslat calissin (menu ve bekci birbirinin GoodbyeDPI'ini durdurmasin).
+# Donus: kilit nesnesi ya da $null (baska biri calisiyor).
+function Enter-GdpiKilit {
+    # Kilidi SYSTEM (bekci) ya da yonetici (menu) olusturabilir; ikisinin de acabilmesi icin
+    # izin acikca verilir. Acilamazsa "baska biri calisiyor" sayilir.
+    $m = $null
+    try {
+        $guv = New-Object Security.AccessControl.MutexSecurity
+        $sid = New-Object Security.Principal.SecurityIdentifier([Security.Principal.WellKnownSidType]::AuthenticatedUserSid, $null)
+        $guv.AddAccessRule((New-Object Security.AccessControl.MutexAccessRule($sid, [Security.AccessControl.MutexRights]::FullControl, [Security.AccessControl.AccessControlType]::Allow)))
+        $yeni = $false
+        $m = New-Object Threading.Mutex($false, $Global:GdpiKilitAdi, ([ref]$yeni), $guv)
+    } catch {
+        try { $m = [Threading.Mutex]::OpenExisting($Global:GdpiKilitAdi) } catch { return $null }
+    }
+    try { if ($m.WaitOne(0)) { return $m } } catch [Threading.AbandonedMutexException] { return $m }
+    $m.Dispose(); return $null
+}
+function Test-GdpiKilitMesgul {
+    $m = Enter-GdpiKilit
+    if ($null -eq $m) { return $true }
+    $m.ReleaseMutex(); $m.Dispose(); return $false
+}
+
+# Kullanici menuden "Durdur" dediyse bekci GoodbyeDPI'i yeniden baslatmaz (1/2/3 secilene kadar).
+function Get-GdpiDurdurmaIsaretiYolu { return (Join-Path $Global:GdpiVeriDizini 'kullanici_durdurdu') }
+function Test-GdpiKullaniciDurdurdu { return (Test-Path (Get-GdpiDurdurmaIsaretiYolu)) }
+function Set-GdpiKullaniciDurdurdu([bool]$Deger) {
+    $y = Get-GdpiDurdurmaIsaretiYolu
+    if ($Deger) { New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null; Set-Content $y (Get-Date -Format 'yyyy-MM-dd HH:mm') -Encoding ASCII }
+    elseif (Test-Path $y) { Remove-Item $y -Force }
+}
+
+function Get-GdpiBekciDurumYolu { return (Join-Path $Global:GdpiVeriDizini 'bekci.json') }
+function Read-GdpiBekciDurum {
+    $y = Get-GdpiBekciDurumYolu
+    $d = [ordered]@{ SonCalisma = $null; SonAyarlama = $null; SonSaglik = $null; SaglikHata = 0; SonSaglikAyari = $null; PortalIcinDurduruldu = $false }
+    if (Test-Path $y) {
+        try { $j = Get-Content $y -Raw | ConvertFrom-Json; foreach ($k in @($d.Keys)) { if ($j.PSObject.Properties.Name -contains $k) { $d[$k] = $j.$k } } } catch { }
+    }
+    return $d
+}
+function Save-GdpiBekciDurum($Durum) {
+    New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null
+    ([pscustomobject]$Durum | ConvertTo-Json) | Set-Content -Path (Get-GdpiBekciDurumYolu) -Encoding UTF8
+}
+
+# Bekcinin karari (saf fonksiyon, test edilir). Girdi alanlari:
+#   HizmetBizim, HizmetCalisiyor, KullaniciDurdurdu, AgVar, InternetVar, AgFarkli,
+#   SonAyarlamaDk (son ayarlamadan beri dakika, yoksa -1), SaglikZamani, PortalIcinDurduruldu
+# Donus: Hicbir | PortalIcinDurdur | Baslat | Ayarla | SaglikKontrol  (+ Neden)
+#   Baslat: ayni agda (or. yeniden baslatmadan sonra) olcmeden hizmeti baslatir.
+#   Internet yoklugu yuzunden durdurulduysa Baslat yerine Ayarla secilir: sorun GoodbyeDPI'in kendi
+#   ayarindaysa (or. DNS sunucusu artik ulasilmaz) ayni ayarla baslat-durdur dongusune girilmez.
+function Get-GdpiBekciKarari($G) {
+    $k = { param($Eylem, $Neden) [pscustomobject]@{ Eylem = $Eylem; Neden = $Neden } }
+    if (-not $G.HizmetBizim) { return (& $k 'Hicbir' 'AdaptiveDPI hizmeti kurulu degil') }
+    if ($G.KullaniciDurdurdu) { return (& $k 'Hicbir' 'kullanici menuden durdurdu') }
+    if (-not $G.AgVar) { return (& $k 'Hicbir' 'ag baglantisi yok') }
+    if ($G.HizmetCalisiyor) {
+        if (-not $G.InternetVar) { return (& $k 'PortalIcinDurdur' 'GoodbyeDPI acikken internet yok (giris sayfasi olabilir)') }
+        if ($G.AgFarkli) {
+            if ($G.SonAyarlamaDk -ge 0 -and $G.SonAyarlamaDk -lt 3) { return (& $k 'Hicbir' 'ag farkli ama az once ayarlandi') }
+            return (& $k 'Ayarla' 'hizmet baska bir ag icin ayarli')
+        }
+        if ($G.SaglikZamani) { return (& $k 'SaglikKontrol' 'periyodik saglik kontrolu') }
+        return (& $k 'Hicbir' 'her sey yolunda')
+    }
+    if (-not $G.InternetVar) { return (& $k 'Hicbir' 'internet yok; giris sayfasinda oturum acilmasi bekleniyor') }
+    if (-not $G.AgFarkli -and -not $G.PortalIcinDurduruldu) { return (& $k 'Baslat' 'hizmet kapali, ayni ag') }
+    if ($G.SonAyarlamaDk -ge 0 -and $G.SonAyarlamaDk -lt 3) { return (& $k 'Hicbir' 'az once ayarlandi') }
+    if ($G.AgFarkli) { return (& $k 'Ayarla' 'hizmet kapali, farkli ag') }
+    return (& $k 'Ayarla' 'internet geri geldi; ayar yeniden dogrulaniyor')
+}
+
+function Test-GdpiBekciKurulu {
+    return [bool](Get-ScheduledTask -TaskName $Global:GdpiBekciGorevAdi -ErrorAction SilentlyContinue)
+}
+
+# Zamanlanmis gorev XML'i: SYSTEM (S-1-5-18) olarak; acilista, her ag baglantisinda
+# (NetworkProfile olay 10000) ve 5 dakikada bir. Pilde de calisir; ayni anda tek kopya.
+function New-GdpiBekciGorevXml([string]$BetikYolu) {
+    $bas = (Get-Date).AddMinutes(1).ToString('yyyy-MM-ddTHH:mm:ss')
+    $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$BetikYolu`""
+    $sorgu = '&lt;QueryList&gt;&lt;Query Id="0" Path="Microsoft-Windows-NetworkProfile/Operational"&gt;&lt;Select Path="Microsoft-Windows-NetworkProfile/Operational"&gt;*[System[(EventID=10000)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;'
+    return @"
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>AdaptiveDPI: ag degisince GoodbyeDPI ayarini gunceller, giris sayfali aglarda oturum acilana kadar durdurur.</Description></RegistrationInfo>
+  <Triggers>
+    <BootTrigger><Enabled>true</Enabled><Delay>PT30S</Delay></BootTrigger>
+    <EventTrigger><Enabled>true</Enabled><Delay>PT15S</Delay><Subscription>$sorgu</Subscription></EventTrigger>
+    <TimeTrigger><Enabled>true</Enabled><StartBoundary>$bas</StartBoundary><Repetition><Interval>PT5M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition></TimeTrigger>
+  </Triggers>
+  <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT20M</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>powershell.exe</Command><Arguments>$arg</Arguments></Exec></Actions>
+</Task>
+"@
+}
+
+function Install-GdpiBekci([string]$BetikYolu) {
+    Register-ScheduledTask -TaskName $Global:GdpiBekciGorevAdi -Xml (New-GdpiBekciGorevXml $BetikYolu) -Force -ErrorAction Stop | Out-Null
+    # Hizmet kuruluysa acilista kendiliginden baslamasin; artik bekci baslatir.
+    if ((Get-GdpiHizmet).Bizim) { & sc.exe config $Global:GdpiHizmetAdi start= demand | Out-Null }
+}
+function Remove-GdpiBekci {
+    if (Test-GdpiBekciKurulu) { Unregister-ScheduledTask -TaskName $Global:GdpiBekciGorevAdi -Confirm:$false -ErrorAction SilentlyContinue }
+    # Bekci olmadan hizmet acilista kendisi baslamali
+    if ((Get-GdpiHizmet).Bizim) { & sc.exe config $Global:GdpiHizmetAdi start= auto | Out-Null }
+}
+
+# Gunluk dosyasi buyudukce eskisini .1'e tasir (bekci 5 dakikada bir yazar).
+function Limit-GdpiGunluk([string]$Yol, [int]$MaxKB = 512) {
+    if ((Test-Path $Yol) -and (Get-Item $Yol).Length -gt ($MaxKB * 1KB)) { Move-Item $Yol "$Yol.1" -Force }
+}
+
+# ---------------------------------------------------------------------------
+# BILINEN SORUNLAR
+# ---------------------------------------------------------------------------
+
+# GoodbyeDPI ile cakistigi bilinen durumlar. Donus: Turkce olmayan (ASCII) aciklama satirlari.
+function Get-GdpiBilinenSorunlar {
+    $s = New-Object System.Collections.Generic.List[string]
+    $exe = Get-GdpiExe
+    if (-not (Test-Path $exe)) {
+        $s.Add("goodbyedpi.exe yok ($exe). Antivirus silmis olabilir: klasoru dislamalara ekleyip dosyalari yeniden kopyalayin.")
+        try {
+            $t = @(Get-MpThreatDetection -ErrorAction Stop | Where-Object { "$($_.Resources)" -match 'goodbyedpi|WinDivert' })
+            if ($t.Count) { $s.Add('Windows Defender bu dosyalari karantinaya almis (Windows Guvenligi > Virus ve tehdit korumasi > Koruma gecmisi).') }
+        } catch { }
+    }
+    if (@(Get-Service -Name 'AVP*', 'klif', 'kavfs*' -ErrorAction SilentlyContinue).Count -or @(Get-Process -Name 'avp', 'avpui' -ErrorAction SilentlyContinue).Count) {
+        $s.Add('Kaspersky kurulu: GoodbyeDPI ile birlikte calismadigi bilinir (ag trafigini kendisi de isler).')
+    }
+    foreach ($ad in 'winws', 'zapret', 'SplitWire', 'byedpi', 'ciadpi') {
+        if (@(Get-Process -Name $ad -ErrorAction SilentlyContinue).Count) { $s.Add("Baska bir DPI atlatma araci calisiyor ($ad.exe). Ayni anda iki arac cakisir; birini kapatin.") }
+    }
+    $kok = Split-Path (Split-Path $exe)
+    foreach ($p in @(Get-Process goodbyedpi -ErrorAction SilentlyContinue)) {
+        try { if ($p.Path -and $p.Path.IndexOf($kok, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $s.Add("Baska bir klasordeki goodbyedpi.exe calisiyor: $($p.Path)") } } catch { }
+    }
+    $sur = Get-GdpiWinDivertYollari
+    foreach ($k in $sur.Keys) {
+        $y = ConvertFrom-GdpiSurucuYolu $sur[$k]
+        if ($y -and $y.IndexOf($kok, [StringComparison]::OrdinalIgnoreCase) -lt 0 -and -not (Test-Path (Join-Path (Split-Path $y) 'goodbyedpi.exe'))) {
+            $s.Add("WinDivert surucusu GoodbyeDPI disinda bir programa ait gorunuyor: $y")
+        }
+    }
+    return @($s)
 }
