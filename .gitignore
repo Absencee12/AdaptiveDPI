@@ -11,6 +11,7 @@ macos/launchd/com.cagritaskn.goodbyedpi-turkey.plist
 windows/x86/
 windows/x86_64/
 windows/*.log
+windows/*.log.1
 windows/tani_rapor.txt
 
 # Paket ciktisi (paket_olustur.ps1)

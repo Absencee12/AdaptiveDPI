@@ -3,6 +3,8 @@
 
 . (Join-Path $PSScriptRoot 'ortak.ps1')
 $script:hata = 0
+# Bir testteki beklenmeyen hata da basarisizlik sayilir (sessizce "gecti" denmesin)
+trap { Write-Host "  HATA beklenmeyen: $($_.Exception.Message)" -ForegroundColor Red; $script:hata++; continue }
 function Assert-Esit($Beklenen, $Gercek, [string]$Ad) {
     if ("$Beklenen" -ceq "$Gercek") { Write-Host "  OK   $Ad" -ForegroundColor Green }
     else { Write-Host "  HATA $Ad  beklenen=[$Beklenen] gercek=[$Gercek]" -ForegroundColor Red; $script:hata++ }
@@ -86,7 +88,8 @@ Assert-Esit 0 @(ConvertFrom-GdpiDohCevap $null).Count 'cevap yok: bos'
 Write-Host 'Get-GdpiBekciKarari'
 function New-Girdi([hashtable]$D) {
     $g = [ordered]@{ HizmetBizim = $true; HizmetCalisiyor = $true; KullaniciDurdurdu = $false; AgVar = $true; InternetVar = $true
-        AgFarkli = $false; SonAyarlamaDk = 30; SaglikZamani = $false; PortalIcinDurduruldu = $false }
+        AgFarkli = $false; SonAyarlamaDk = 30; SaglikZamani = $false; PortalIcinDurduruldu = $false
+        ArdisikBasarisiz = 0; BasarisizAyniAg = $false }
     foreach ($k in $D.Keys) { $g[$k] = $D[$k] }
     return [pscustomobject]$g
 }
@@ -102,6 +105,14 @@ Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false
 Assert-Esit 'Baslat' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false })).Eylem 'kapali, ayni ag (acilis): olcmeden baslat'
 Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; PortalIcinDurduruldu = $true })).Eylem 'internetsizlik yuzunden durdurulmustu: baslat-durdur dongusu yerine yeniden ayarla'
 Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; AgFarkli = $true })).Eylem 'kapali, farkli ag: ayarla'
+
+Assert-Esit 15 (Get-GdpiGeriCekilmeDk 1) 'ilk basarisizliktan sonra 15 dk'
+Assert-Esit 60 (Get-GdpiGeriCekilmeDk 3) 'ucuncuden sonra 60 dk'
+Assert-Esit 240 (Get-GdpiGeriCekilmeDk 20) 'en fazla 4 saat'
+Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; AgFarkli = $true; ArdisikBasarisiz = 2; BasarisizAyniAg = $true; SonAyarlamaDk = 20 })).Eylem 'ayni agda basarisiz: geri cekil'
+Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; AgFarkli = $true; ArdisikBasarisiz = 2; BasarisizAyniAg = $true; SonAyarlamaDk = 31 })).Eylem 'bekleme bitti: yeniden dene'
+Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; AgFarkli = $true; ArdisikBasarisiz = 5; BasarisizAyniAg = $false; SonAyarlamaDk = 5 })).Eylem 'baska aga gecildi: hemen ayarla'
+Assert-Esit 'PortalIcinDurdur' (Get-GdpiBekciKarari (New-Girdi @{ InternetVar = $false; ArdisikBasarisiz = 5; BasarisizAyniAg = $true; SonAyarlamaDk = 1 })).Eylem 'geri cekilme giris sayfasi korumasini engellemez'
 
 Write-Host 'New-GdpiBekciGorevXml'
 $x = [xml](New-GdpiBekciGorevXml 'C:\AdaptiveDPI\araclar\bekci.ps1')

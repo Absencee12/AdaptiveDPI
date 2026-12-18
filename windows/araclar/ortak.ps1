@@ -750,7 +750,7 @@ function Set-GdpiKullaniciDurdurdu([bool]$Deger) {
 function Get-GdpiBekciDurumYolu { return (Join-Path $Global:GdpiVeriDizini 'bekci.json') }
 function Read-GdpiBekciDurum {
     $y = Get-GdpiBekciDurumYolu
-    $d = [ordered]@{ SonCalisma = $null; SonAyarlama = $null; SonSaglik = $null; SaglikHata = 0; SonSaglikAyari = $null; PortalIcinDurduruldu = $false }
+    $d = [ordered]@{ SonCalisma = $null; SonAyarlama = $null; SonSaglik = $null; SaglikHata = 0; SonSaglikAyari = $null; PortalIcinDurduruldu = $false; ArdisikBasarisiz = 0; BasarisizMac = $null }
     if (Test-Path $y) {
         try { $j = Get-Content $y -Raw | ConvertFrom-Json; foreach ($k in @($d.Keys)) { if ($j.PSObject.Properties.Name -contains $k) { $d[$k] = $j.$k } } } catch { }
     }
@@ -768,7 +768,7 @@ function Save-GdpiBekciDurum($Durum) {
 #   Baslat: ayni agda (or. yeniden baslatmadan sonra) olcmeden hizmeti baslatir.
 #   Internet yoklugu yuzunden durdurulduysa Baslat yerine Ayarla secilir: sorun GoodbyeDPI'in kendi
 #   ayarindaysa (or. DNS sunucusu artik ulasilmaz) ayni ayarla baslat-durdur dongusune girilmez.
-function Get-GdpiBekciKarari($G) {
+function Get-GdpiBekciKarariHam($G) {
     $k = { param($Eylem, $Neden) [pscustomobject]@{ Eylem = $Eylem; Neden = $Neden } }
     if (-not $G.HizmetBizim) { return (& $k 'Hicbir' 'AdaptiveDPI hizmeti kurulu degil') }
     if ($G.KullaniciDurdurdu) { return (& $k 'Hicbir' 'kullanici menuden durdurdu') }
@@ -787,6 +787,24 @@ function Get-GdpiBekciKarari($G) {
     if ($G.SonAyarlamaDk -ge 0 -and $G.SonAyarlamaDk -lt 3) { return (& $k 'Hicbir' 'az once ayarlandi') }
     if ($G.AgFarkli) { return (& $k 'Ayarla' 'hizmet kapali, farkli ag') }
     return (& $k 'Ayarla' 'internet geri geldi; ayar yeniden dogrulaniyor')
+}
+
+# Ayarlama basarisiz olmaya devam ederse ayni agda her 5 dakikada bir yeniden olcmemek icin geri cekilme:
+# n. ardisik basarisizliktan sonra 15 * 2^(n-1) dakika (en fazla 4 saat). Ek girdiler:
+#   ArdisikBasarisiz (int), BasarisizAyniAg (son basarisiz ayarlama bu ag gecidinde miydi)
+function Get-GdpiGeriCekilmeDk([int]$Ardisik) {
+    if ($Ardisik -le 0) { return 0 }
+    return [int][Math]::Min(240, 15 * [Math]::Pow(2, [Math]::Min($Ardisik, 8) - 1))
+}
+function Get-GdpiBekciKarari($G) {
+    $karar = Get-GdpiBekciKarariHam $G
+    if ($karar.Eylem -eq 'Ayarla' -and $G.BasarisizAyniAg -and [int]$G.ArdisikBasarisiz -gt 0) {
+        $bekle = Get-GdpiGeriCekilmeDk ([int]$G.ArdisikBasarisiz)
+        if ($G.SonAyarlamaDk -ge 0 -and $G.SonAyarlamaDk -lt $bekle) {
+            return [pscustomobject]@{ Eylem = 'Hicbir'; Neden = "son $($G.ArdisikBasarisiz) ayarlama basarisiz; $bekle dakika beklenecek ($($karar.Neden))" }
+        }
+    }
+    return $karar
 }
 
 function Test-GdpiBekciKurulu {
@@ -860,8 +878,9 @@ function Get-GdpiBilinenSorunlar {
         if (@(Get-Process -Name $ad -ErrorAction SilentlyContinue).Count) { $s.Add("Baska bir DPI atlatma araci calisiyor ($ad.exe). Ayni anda iki arac cakisir; birini kapatin.") }
     }
     $kok = Split-Path (Split-Path $exe)
+    $hizmetYolu = "$((Get-GdpiHizmet).Yol)"
     foreach ($p in @(Get-Process goodbyedpi -ErrorAction SilentlyContinue)) {
-        try { if ($p.Path -and $p.Path.IndexOf($kok, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $s.Add("Baska bir klasordeki goodbyedpi.exe calisiyor: $($p.Path)") } } catch { }
+        try { if ($p.Path -and $p.Path.IndexOf($kok, [StringComparison]::OrdinalIgnoreCase) -lt 0 -and $hizmetYolu.IndexOf($p.Path, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $s.Add("Baska bir klasordeki goodbyedpi.exe calisiyor: $($p.Path)") } } catch { }
     }
     $sur = Get-GdpiWinDivertYollari
     foreach ($k in $sur.Keys) {
