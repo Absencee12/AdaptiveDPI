@@ -131,7 +131,7 @@ Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Networ
 - [x] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd`, hizmet olarak kurulum, hazır paket (`paket_olustur.ps1`)
 - [ ] **Kendi kendine bakım:** ağ değişince yeniden ayar, periyodik sağlık kontrolü, bilinen sorunların (antivirüs, çakışan WinDivert) otomatik tespiti
 
-Hata bildirirken `tani.cmd` çıktısını eklemeniz çok yardımcı olur. Paylaşmadan önce raporda ağ adı ve ağ geçidi MAC adresi gibi bilgileri gizleyebilirsiniz.
+Bir site açılmıyorsa ya da AdaptiveDPI'ı yeni bir ağ türünde (özellikle KYK/GSB yurtlarında) denediyseniz, [ağ raporu formuyla](https://github.com/Absencee12/AdaptiveDPI/issues/new?template=ag_raporu.yml) `tani.cmd` çıktısını paylaşın; ayarlar bu ölçümlerle geliştirilir. Paylaşmadan önce raporda ağ adı ve ağ geçidi MAC adresi gibi bilgileri gizleyebilirsiniz.
 
 ## Teşekkür ve lisans
 
