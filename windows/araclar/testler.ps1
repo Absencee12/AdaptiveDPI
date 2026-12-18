@@ -202,7 +202,7 @@ Write-Host 'Get/Set-GdpiAyar'
 $eskiVeri = $Global:GdpiVeriDizini
 $Global:GdpiVeriDizini = Join-Path $env:TEMP "gdpi_test_$(Get-Random)"
 Assert-Esit 'Otomatik' (Get-GdpiKapsamTercihi) 'ayar yokken varsayilan kapsam'
-Assert-Esit '' (Get-GdpiGuncellemeIzni) 'guncelleme izni henuz sorulmadi'
+Assert-Esit $true (Get-GdpiGuncellemeIzni) 'guncelleme kontrolu varsayilan olarak acik'
 Set-GdpiKapsamTercihi 'Liste'; Set-GdpiAyar 'GuncellemeKontrolu' $true
 Assert-Esit 'Liste' (Get-GdpiKapsamTercihi) 'kapsam baska ayar yazilinca korunur'
 Assert-Esit $true (Get-GdpiGuncellemeIzni) 'guncelleme izni okunur'
@@ -211,6 +211,52 @@ Assert-Esit $false (Get-GdpiGuncellemeIzni) 'izin kapatilabilir'
 Assert-Esit 'Liste' (Get-GdpiKapsamTercihi) 'kapsam hala korunuyor'
 Remove-Item $Global:GdpiVeriDizini -Recurse -Force
 $Global:GdpiVeriDizini = $eskiVeri
+
+Write-Host 'ConvertFrom-GdpiSurumCevabi'
+$onek = 'https://github.com/o/r/releases/download/'
+function New-Varlik($Ad, $Url) { [pscustomobject]@{ name = $Ad; browser_download_url = $Url } }
+$cev = [pscustomobject]@{ tag_name = 'v0.4.0'; html_url = 'https://github.com/o/r/releases/tag/v0.4.0'; published_at = 'x'; assets = @(
+        (New-Varlik 'AdaptiveDPI-0.4.0.zip' "$($onek)v0.4.0/AdaptiveDPI-0.4.0.zip"),
+        (New-Varlik 'AdaptiveDPI-0.4.0.sha256.txt' "$($onek)v0.4.0/AdaptiveDPI-0.4.0.sha256.txt"),
+        (New-Varlik 'baska.zip' "$($onek)v0.4.0/baska.zip")) }
+$sc = ConvertFrom-GdpiSurumCevabi $cev $onek
+Assert-Esit "$($onek)v0.4.0/AdaptiveDPI-0.4.0.zip" $sc.Zip 'paket tam adla bulunur'
+Assert-Esit "$($onek)v0.4.0/AdaptiveDPI-0.4.0.sha256.txt" $sc.Ozet 'ozet dosyasi bulunur'
+Assert-Esit 'AdaptiveDPI-0.4.0.zip' $sc.ZipAdi 'v oneki dosya adindan cikar'
+$cev2 = [pscustomobject]@{ tag_name = 'v0.4.0'; html_url = 'u'; published_at = 'x'; assets = @(
+        (New-Varlik 'AdaptiveDPI-0.4.0.zip' 'https://kotu.example/AdaptiveDPI-0.4.0.zip'),
+        (New-Varlik 'AdaptiveDPI-0.4.0.sha256.txt' "$($onek)../../x/AdaptiveDPI-0.4.0.sha256.txt")) }
+$sc2 = ConvertFrom-GdpiSurumCevabi $cev2 $onek
+Assert-Esit '' "$($sc2.Zip)" 'baska sunucudan paket alinmaz'
+Assert-Esit '' "$($sc2.Ozet)" '.. iceren adres reddedilir'
+$sc3 = ConvertFrom-GdpiSurumCevabi ([pscustomobject]@{ tag_name = 'v0.4.0'; html_url = 'u'; published_at = 'x' }) $onek
+Assert-Esit '' "$($sc3.Zip)" 'dosyasiz surum: paket yok (sayfa acilir)'
+Assert-Esit '' "$(ConvertFrom-GdpiSurumCevabi $null $onek)" 'bos cevap'
+
+Write-Host 'ConvertFrom-GdpiOzet'
+$a64 = 'A' * 64; $b64 = 'b' * 64
+$oz = ConvertFrom-GdpiOzet "$a64  AdaptiveDPI/araclar/menu.ps1`r`nbozuk satir`n$b64 *AdaptiveDPI-0.4.0.zip`n"
+Assert-Esit 2 $oz.Count 'iki gecerli satir'
+Assert-Esit ('a' * 64) $oz['AdaptiveDPI/araclar/menu.ps1'] 'ozet kucuk harfe cevrilir'
+Assert-Esit $b64 $oz['AdaptiveDPI-0.4.0.zip'] 'ikili mod isareti (*) atlanir'
+
+Write-Host 'Test-GdpiGuncellemeSorulsun'
+$yeniS = [pscustomobject]@{ Surum = 'v0.4.0'; Yeni = $true }
+Assert-Esit $true (Test-GdpiGuncellemeSorulsun $true $yeniS '') 'yeni surum: sorulur'
+Assert-Esit $false (Test-GdpiGuncellemeSorulsun $false $yeniS '') 'kontrol kapali: sorulmaz'
+Assert-Esit $false (Test-GdpiGuncellemeSorulsun $true $yeniS 'v0.4.0') 'reddedilen surum tekrar sorulmaz'
+Assert-Esit $true (Test-GdpiGuncellemeSorulsun $true ([pscustomobject]@{ Surum = 'v0.5.0'; Yeni = $true }) 'v0.4.0') 'daha da yeni surum yine sorulur'
+Assert-Esit $false (Test-GdpiGuncellemeSorulsun $true ([pscustomobject]@{ Surum = 'v0.3.0'; Yeni = $false }) '') 'guncel: sorulmaz'
+Assert-Esit $false (Test-GdpiGuncellemeSorulsun $true $null '') 'surum bilgisi yok: sorulmaz'
+
+Write-Host 'Betiklerdeki Gdpi komutlari tanimli'
+foreach ($b in 'kur.ps1', 'guncelle.ps1', 'site_kontrol.ps1', 'bekci.ps1', 'oto_baslat.ps1', 'menu.ps1') {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $b), [ref]$null, [ref]$null)
+    $adlar = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -match '-Gdpi' } | Select-Object -Unique)
+    $yerel = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
+    $eksik = @($adlar | Where-Object { $yerel -notcontains $_ -and -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+    Assert-Esit '' ($eksik -join ', ') "$b : tanimsiz komut yok"
+}
 
 Write-Host 'ConvertTo-GdpiKurulumKoku'
 Assert-Esit 'C:\AdaptiveDPI' (ConvertTo-GdpiKurulumKoku '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt') 'tirnakli yol'

@@ -90,7 +90,7 @@ function Show-Durum {
 
     if (Get-GdpiGuncellemeIzni) {
         $g = Get-GdpiSonSurum
-        if ($g -and $g.Yeni) { Write-Renkli "  GÜNCELLEME: AdaptiveDPI $($g.Surum) çıktı (sizdeki $($Global:GdpiSurum)). İndirme sayfası için 11." 'Cyan' }
+        if ($g -and $g.Yeni) { Write-Renkli "  GÜNCELLEME: AdaptiveDPI $($g.Surum) çıktı (sizdeki $($Global:GdpiSurum)). Güncellemek için 11." 'Cyan' }
     }
 
     $calisma = Get-CalismaKoku
@@ -148,41 +148,9 @@ function Invoke-KaliciKur {
     }
     if (-not (Read-Onay 'Devam edilsin mi?')) { return }
 
-    # Kopyalanacak dosyalar exe çalışırken üzerine yazılamaz
-    if (-not (Stop-Hepsi)) { Write-Renkli 'Çalışan goodbyedpi.exe durdurulamadı.' 'Red'; return }
-
-    New-Item -ItemType Directory -Force -Path $hedef | Out-Null
-    $hedefListe = Join-Path $hedef 'hedefler.txt'
-    $listeKorundu = $false
-    foreach ($o in @('AdaptiveDPI.cmd', 'oto_baslat.cmd', 'tani.cmd', 'hedefler.txt', 'araclar', 'x86', 'x86_64', 'licenses')) {
-        $kaynak = Join-Path $kok $o
-        if (-not (Test-Path $kaynak)) { continue }
-        if ($o -eq 'hedefler.txt' -and (Test-Path $hedefListe)) {
-            if ((Get-FileHash $kaynak).Hash -ne (Get-FileHash $hedefListe).Hash) { $listeKorundu = $true }
-            continue
-        }
-        Copy-Item -Path $kaynak -Destination $hedef -Recurse -Force
-    }
-    if (-not (Test-Path (Join-Path $hedef 'x86_64\goodbyedpi.exe')) -and -not (Test-Path (Join-Path $hedef 'x86\goodbyedpi.exe'))) {
-        Write-Renkli 'HATA: goodbyedpi.exe kopyalanamadı (antivirüs silmiş olabilir).' 'Red'; return
-    }
-    Set-Content -Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi) -Value "AdaptiveDPI $($Global:GdpiSurum) $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -Encoding ASCII
-    if ($listeKorundu) { Write-Renkli "Not: $hedefListe zaten vardı ve farklıydı; sizin düzenlemeleriniz kaybolmasın diye KORUNDU." 'Yellow' }
-
-    # Başlat menüsü kısayolu
-    try {
-        $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\AdaptiveDPI.lnk'
-        $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-        $sc.TargetPath = Join-Path $hedef 'AdaptiveDPI.cmd'
-        $sc.WorkingDirectory = $hedef
-        $sc.Description = 'AdaptiveDPI menüsü'
-        $sc.Save()
-        Write-Renkli 'Başlat menüsüne "AdaptiveDPI" kısayolu eklendi.' 'Green'
-    } catch { Write-Renkli "Başlat menüsü kısayolu oluşturulamadı: $($_.Exception.Message)" 'Yellow' }
-
-    Install-Bekci $hedef
     Write-Host ''
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $hedef 'araclar\oto_baslat.ps1') -Hizmet
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kok 'araclar\kur.ps1') -Hedef $hedef
+    if ($LASTEXITCODE -ne 0) { Write-Renkli "Kurulum tamamlanamadı (kod $LASTEXITCODE). Ayrıntı: $(Join-Path $hedef 'oto_baslat.log')" 'Red'; return }
     Write-Host ''
     Write-Renkli "Bundan sonra menüyü Başlat menüsündeki AdaptiveDPI kısayolundan ya da $hedef\AdaptiveDPI.cmd ile açın." 'Cyan'
     Write-Renkli 'İndirdiğiniz klasörü artık silebilirsiniz.' 'Cyan'
@@ -249,6 +217,28 @@ function Invoke-SiteKontrol {
     }
 }
 
+# Güncellemeyi indirir, doğrular, kurar. Başarılıysa menü yeni sürümle yeniden açılır (bu pencere
+# eski kodla çalışıyor). Kalıcı kurulum yoksa (menü indirilen klasörden) indirme sayfası açılır.
+function Install-Guncelleme($G) {
+    $kurulu = Get-GdpiKuruluKok
+    if (-not $kurulu) {
+        Write-Renkli 'Kalıcı kurulum yok (menü indirilen klasörden çalışıyor). Yeni sürümü indirme sayfasından alın.' 'Yellow'
+        if ($G.Url -and (Read-Onay 'İndirme sayfası tarayıcıda açılsın mı?')) { Start-Process $G.Url }
+        return
+    }
+    Write-Host ''
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kok 'araclar\guncelle.ps1') -Hedef $kurulu
+    $kod = $LASTEXITCODE
+    if ($kod -eq 0) {
+        Write-Host ''
+        Write-Renkli 'Menü yeni sürümle yeniden açılıyor...' 'Cyan'
+        Start-Sleep -Seconds 2
+        Start-Process -FilePath (Join-Path $kurulu 'AdaptiveDPI.cmd') -WorkingDirectory $kurulu
+        exit 0
+    }
+    if ($kod -eq 20 -and $G.Url -and (Read-Onay 'Sürüm sayfası tarayıcıda açılsın mı?')) { Start-Process $G.Url }
+}
+
 function Invoke-Guncelleme {
     Write-Renkli "Kurulu sürüm: $($Global:GdpiSurum)"
     Write-Renkli 'GitHub kontrol ediliyor...' 'DarkGray'
@@ -257,18 +247,16 @@ function Invoke-Guncelleme {
         Write-Renkli 'Yayımlanmış bir sürüm bulunamadı ya da GitHub''a ulaşılamadı.' 'Yellow'
     } elseif ($g.Yeni) {
         Write-Renkli "Yeni sürüm var: $($g.Surum)" 'Green'
-        Write-Renkli 'Güncellemek için: indirme sayfasından ZIP''i indirip açın, içindeki AdaptiveDPI.cmd''de 3''ü seçin' 'DarkGray'
-        Write-Renkli '(kurulu kopya güncellenir; site listeniz ve ağ ayarlarınız korunur).' 'DarkGray'
-        if (Read-Onay 'İndirme sayfası tarayıcıda açılsın mı?') { Start-Process $g.Url }
+        if (Read-Onay 'Şimdi güncellensin mi?') { Install-Guncelleme $g }
     } else {
         Write-Renkli "Güncel (GitHub'daki son sürüm: $($g.Surum))." 'Green'
     }
     Write-Host ''
-    $acik = [bool](Get-GdpiGuncellemeIzni)
+    $acik = Get-GdpiGuncellemeIzni
     $durum = 'KAPALI'; if ($acik) { $durum = 'açık' }
-    if (Read-Onay "Menü açılışındaki otomatik kontrol şu an $durum. Değiştirilsin mi?") {
+    if (Read-Onay "Menü açılınca yeni sürüm kontrolü şu an $durum. Değiştirilsin mi?") {
         Set-GdpiAyar 'GuncellemeKontrolu' (-not $acik)
-        Write-Renkli "Otomatik kontrol: $(if (-not $acik) { 'açık' } else { 'kapalı' })" 'Green'
+        Write-Renkli "Açılışta kontrol: $(if (-not $acik) { 'açık' } else { 'kapalı' })" 'Green'
     }
 }
 
@@ -294,14 +282,23 @@ function Invoke-KapsamDegistir {
 # --- Döngü --------------------------------------------------------------------
 if (-not (Test-GdpiAdmin)) { Write-Renkli 'Menü yönetici olarak çalışmalı. AdaptiveDPI.cmd ile açın.' 'Red'; Wait-Tus; exit 1 }
 
-# Güncelleme kontrolü: yalnızca bir kez sorulur; cevap 11 ile değiştirilebilir.
-if ($null -eq (Get-GdpiGuncellemeIzni)) {
-    Clear-Host
-    Write-Renkli 'Yeni AdaptiveDPI sürümleri çıktığında menüde haber verilsin mi?' 'Cyan'
-    Write-Renkli 'Menü açılınca günde en fazla bir kez GitHub''dan yalnızca son sürüm numarası okunur.' 'DarkGray'
-    Write-Renkli 'Hiçbir şey otomatik indirilmez veya kurulmaz. Sonradan menüdeki 11 ile değiştirebilirsiniz.' 'DarkGray'
-    Write-Host ''
-    Set-GdpiAyar 'GuncellemeKontrolu' (Read-Onay 'Güncelleme kontrolü açılsın mı?')
+# Yeni sürüm varsa açılışta sorulur (günde en fazla bir GitHub isteği; 11 ile kapatılabilir).
+# "Hayır" denen sürüm bir daha sorulmaz; durum ekranında görünmeye devam eder.
+if (Get-GdpiGuncellemeIzni) {
+    $g = Get-GdpiSonSurum
+    if (Test-GdpiGuncellemeSorulsun $true $g (Get-GdpiAyar 'AtlananSurum' '')) {
+        Clear-Host
+        Write-Renkli "Yeni sürüm çıktı: AdaptiveDPI $($g.Surum) (sizdeki $($Global:GdpiSurum))." 'Cyan'
+        Write-Renkli 'Güncelleme indirilir, doğrulanır ve kurulur; site listeniz ve ağ ayarlarınız korunur.' 'DarkGray'
+        Write-Renkli 'Bu sırada bağlantılar kısa süre kesilebilir.' 'DarkGray'
+        Write-Host ''
+        if (Read-Onay 'Güncellemek ister misiniz?') { Install-Guncelleme $g; Wait-Tus }
+        else {
+            Set-GdpiAyar 'AtlananSurum' $g.Surum
+            Write-Renkli 'Bu sürüm bir daha sorulmayacak; istediğinizde menüden 11 ile güncelleyebilirsiniz.' 'DarkGray'
+            Start-Sleep -Seconds 2
+        }
+    }
 }
 
 while ($true) {
