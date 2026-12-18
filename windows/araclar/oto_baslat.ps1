@@ -412,10 +412,15 @@ if ($hizmetModu) {
         Start-Sleep -Seconds 1
         # Hizmetle ayni sonucun alindigini dogrula (blacklist tam yolu, surucu kaydi vb.)
         Write-Log 'Hizmet calisirken adresler yeniden olculuyor...'
-        $hz = Invoke-GdpiAdresTesti $adIpler
-        $ho = Measure-GdpiMod $once $hz $kontrolAdlari $ornekAdlari
-        Format-Durumlar $hz
-        if ($ho.Acilan.Count -lt $secilen.Olcum.Acilan.Count -or $ho.Bozulan.Count -gt $secilen.Olcum.Bozulan.Count) {
+        $ho = $null
+        for ($tekrar = 0; $tekrar -lt 2; $tekrar++) {
+            if ($tekrar) { Write-Log '  Hizmetle olcum zayif cikti; bir kez daha olculuyor...' 'Yellow'; Start-Sleep -Seconds 2 }
+            $hz = Invoke-GdpiAdresTesti $adIpler
+            $ho = Measure-GdpiMod $once $hz $kontrolAdlari $ornekAdlari
+            Format-Durumlar $hz
+            if (Test-GdpiHizmetOlcumuKabul $secilen.Olcum $ho $ornekAdlari) { break }
+        }
+        if (-not (Test-GdpiHizmetOlcumuKabul $secilen.Olcum $ho $ornekAdlari)) {
             throw "hizmetle olcum pencere modundakinden kotu (acilan $($ho.Acilan.Count)/$($secilen.Olcum.Acilan.Count), bozulan $($ho.Bozulan.Count))"
         }
         $calismaSekli = 'hizmet'
