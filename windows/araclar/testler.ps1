@@ -83,6 +83,34 @@ Assert-Esit '104.16.1.1,104.16.1.2' ((ConvertFrom-GdpiDohCevap $j) -join ',') 'C
 Assert-Esit 0 @(ConvertFrom-GdpiDohCevap ('{"Status":3}' | ConvertFrom-Json)).Count 'Answer yok (NXDOMAIN): bos'
 Assert-Esit 0 @(ConvertFrom-GdpiDohCevap $null).Count 'cevap yok: bos'
 
+Write-Host 'Get-GdpiBekciKarari'
+function New-Girdi([hashtable]$D) {
+    $g = [ordered]@{ HizmetBizim = $true; HizmetCalisiyor = $true; KullaniciDurdurdu = $false; AgVar = $true; InternetVar = $true
+        AgFarkli = $false; SonAyarlamaDk = 30; SaglikZamani = $false; PortalIcinDurduruldu = $false }
+    foreach ($k in $D.Keys) { $g[$k] = $D[$k] }
+    return [pscustomobject]$g
+}
+Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{})).Eylem 'calisiyor, ayni ag, internet var: bir sey yapma'
+Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ HizmetBizim = $false; HizmetCalisiyor = $false })).Eylem 'hizmet bizim degil: dokunma'
+Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ KullaniciDurdurdu = $true; HizmetCalisiyor = $false })).Eylem 'kullanici durdurdu: baslatma'
+Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ AgVar = $false; InternetVar = $false })).Eylem 'ag yok: durdurma'
+Assert-Esit 'PortalIcinDurdur' (Get-GdpiBekciKarari (New-Girdi @{ InternetVar = $false })).Eylem 'calisiyor ve internet yok: giris sayfasi icin durdur'
+Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ AgFarkli = $true })).Eylem 'calisiyor, farkli ag: ayarla'
+Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ AgFarkli = $true; SonAyarlamaDk = 1 })).Eylem 'farkli ag ama az once ayarlandi: bekle'
+Assert-Esit 'SaglikKontrol' (Get-GdpiBekciKarari (New-Girdi @{ SaglikZamani = $true })).Eylem 'saglik zamani'
+Assert-Esit 'Hicbir' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; InternetVar = $false })).Eylem 'kapali, internet yok: oturum acilmasini bekle'
+Assert-Esit 'Baslat' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false })).Eylem 'kapali, ayni ag (acilis): olcmeden baslat'
+Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; PortalIcinDurduruldu = $true })).Eylem 'internetsizlik yuzunden durdurulmustu: baslat-durdur dongusu yerine yeniden ayarla'
+Assert-Esit 'Ayarla' (Get-GdpiBekciKarari (New-Girdi @{ HizmetCalisiyor = $false; AgFarkli = $true })).Eylem 'kapali, farkli ag: ayarla'
+
+Write-Host 'New-GdpiBekciGorevXml'
+$x = [xml](New-GdpiBekciGorevXml 'C:\AdaptiveDPI\araclar\bekci.ps1')
+Assert-Esit 'S-1-5-18' $x.Task.Principals.Principal.UserId 'SYSTEM olarak calisir'
+Assert-Esit 'false' $x.Task.Settings.DisallowStartIfOnBatteries 'pilde de baslar'
+Assert-Esit 'false' $x.Task.Settings.StopIfGoingOnBatteries 'pile gecince durmaz'
+Assert-Esit $true ($x.Task.Triggers.EventTrigger.Subscription -like '*EventID=10000*') 'ag baglantisi olayinda tetiklenir'
+Assert-Esit $false ([bool]($x.Task.RegistrationInfo.PSObject.Properties.Name -contains 'Author')) 'kullanici adi (Author) icermez'
+
 Write-Host 'ConvertTo-GdpiKomutSatiri'
 Assert-Esit '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 --set-ttl 3 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt' `
     (ConvertTo-GdpiKomutSatiri 'C:\AdaptiveDPI\x86_64\goodbyedpi.exe' @('-5', '--set-ttl', '3', '-q', '--blacklist', 'C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt')) 'bosluksuz argumanlar'
