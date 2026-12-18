@@ -77,6 +77,12 @@ Assert-Esit $false $c.Ok 'yalnizca engel sayfasi IP: basarisiz'; Assert-Esit $tr
 $c = ConvertTo-GdpiCozumSonucu @() 'cozulemedi'
 Assert-Esit $false $c.Ok 'cevapsiz: basarisiz'; Assert-Esit 'cozulemedi' $c.Aciklama 'cevapsiz: hata metni'
 
+Write-Host 'ConvertFrom-GdpiDohCevap'
+$j = '{"Status":0,"Answer":[{"name":"a.com","type":5,"data":"b.cdn.net."},{"name":"b.cdn.net","type":1,"data":"104.16.1.1"},{"name":"b.cdn.net","type":1,"data":"104.16.1.2"}]}' | ConvertFrom-Json
+Assert-Esit '104.16.1.1,104.16.1.2' ((ConvertFrom-GdpiDohCevap $j) -join ',') 'CNAME atlanir, A kayitlari alinir'
+Assert-Esit 0 @(ConvertFrom-GdpiDohCevap ('{"Status":3}' | ConvertFrom-Json)).Count 'Answer yok (NXDOMAIN): bos'
+Assert-Esit 0 @(ConvertFrom-GdpiDohCevap $null).Count 'cevap yok: bos'
+
 Write-Host 'ConvertTo-GdpiKomutSatiri'
 Assert-Esit '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 --set-ttl 3 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt' `
     (ConvertTo-GdpiKomutSatiri 'C:\AdaptiveDPI\x86_64\goodbyedpi.exe' @('-5', '--set-ttl', '3', '-q', '--blacklist', 'C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt')) 'bosluksuz argumanlar'
