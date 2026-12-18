@@ -22,6 +22,11 @@ KULLANIM
   Başka bir siteyi eklemek için menüden 7'yi seçin.
 - Kalıcı kurulumda ayar, kurulumu yaptığınız ağ için ölçülür. Farklı bir ağda sorun olursa
   menüden 2'yi seçin.
+- Giriş sayfalı ağlarda (KYK/GSB yurtları, kafe, otel) GoodbyeDPI açıkken giriş sayfası
+  açılmayabilir. Menüden 4 ile durdurun, oturum açın, sonra 1 ile başlatın. Başlat (1),
+  internet yoksa GoodbyeDPI'ı kendisi durdurup giriş yapmanızı söyler.
+- Bazı yurtlarda Discord ses kanalları (UDP) tamamen engelli olabilir; GoodbyeDPI bunu
+  açamaz. Mesajlaşma ve sunucular yine çalışır.
 - Antivirüs goodbyedpi.exe'yi silebilir (WinDivert sürücüsü nedeniyle). Gerekirse klasörü
   dışlamalara ekleyin. Kaspersky GoodbyeDPI ile çalışmaz.
 - Okul, yurt veya iş yeri ağlarında kullanmadan önce kurumun kurallarını kontrol edin.

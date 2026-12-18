@@ -93,6 +93,8 @@ function Invoke-KaliciKur {
 
     Write-Renkli "AdaptiveDPI şu klasöre kopyalanıp Windows hizmeti olarak kurulacak: $hedef"
     Write-Renkli 'Bu klasörden (indirdiğiniz yerden) hizmet kurulmaz; çünkü taşınabilir, silinebilir veya OneDrive ile senkronize olabilir.' 'DarkGray'
+    Write-Renkli 'Giriş sayfalı ağlarda (KYK/GSB yurtları, kafe, otel): hizmet açıkken giriş sayfası açılmayabilir.' 'Yellow'
+    Write-Renkli 'Öyle olursa menüden 4 (Durdur) ile durdurun, oturum açın, sonra 1 ile yeniden başlatın.' 'Yellow'
     if ((Test-Path $hedef) -and -not (Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)) -and @(Get-ChildItem $hedef -Force).Count) {
         Write-Renkli "HATA: $hedef zaten var ve AdaptiveDPI'a ait değil. Klasörü boşaltın veya başka bir adla değiştirin." 'Red'
         return

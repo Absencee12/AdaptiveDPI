@@ -109,6 +109,15 @@ cdn.ornek-cdn.net    # site açılıp görseller/medya gelmiyorsa CDN adreslerin
 
 Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Network** sekmesinden görebilirsiniz.
 
+## Giriş sayfalı ağlar (KYK/GSB yurtları, kafe, otel)
+
+> Bu bölüm herkese açık bilgilere ve topluluk deneyimlerine dayanır; AdaptiveDPI henüz bir KYK ağında denenmedi. Deneyen olursa `tani.cmd` raporunu paylaşması çok yardımcı olur.
+
+- **Giriş sayfası:** GoodbyeDPI'ın DNS yönlendirmesi, site listesinden bağımsız olarak **tüm** DNS sorgularını yönlendirir. Oturum açılmadan önce bu sorgular dışarı çıkamayabilir ve giriş sayfası (KYK/GSB'de `wifi.gsb.gov.tr`) açılmaz. **1. Başlat** internet testini geçemezse GoodbyeDPI'ı kendisi durdurur ve oturum açmanızı söyler. Kalıcı kurulumda giriş sayfası açılmazsa menüden **4** ile durdurun, oturum açın, sonra **1** ile başlatın.
+- **DNS engeli:** Bazı ağlar tüm DNS trafiğini yakalar. AdaptiveDPI önce standart dışı portlardaki DNS sunucularını dener. Hiçbirine ulaşılamazsa Windows'un DNS'iyle devam eder ve hangi adreslerin DNS düzeyinde engellendiğini HTTPS üzerinden (DoH) kontrol edip günlüğe yazar. Bu durumda GoodbyeDPI DNS engelini aşamaz; Windows'ta şifreli DNS'i (DoH) oturum açtıktan **sonra** açmak gerekir.
+- **TTL mesafesi:** Topluluk raporlarına göre KYK'da DPI cihazı kampüs ağlarına göre daha uzakta olabilir (TTL 3 yetmeyip 5 gerekebilir). AdaptiveDPI sabit TTL'leri 3'ten 6'ya kadar sırayla dener; ayrıca sahte paket kullanmayan bir SNI bölme modu da var.
+- **Discord sesi:** Bazı yurtlarda ses kanallarının kullandığı UDP portları tamamen engelli olabilir. GoodbyeDPI UDP trafiğini değiştirmez; bu durumda mesajlaşma çalışır ama ses bağlanmaz.
+
 ## Sınırlamalar
 
 - **Testler TLS bağlantısı seviyesindedir.** Sonucu asıl uygulamada (Discord, oyun istemcisi vb.) da kontrol edin.

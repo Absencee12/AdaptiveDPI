@@ -72,7 +72,24 @@ Write-Log "Hedef listesi: $($adlar.Count) adres, $(@($hedef.Testler | ForEach-Ob
 if (-not $PortalAtla) {
     Write-Log 'Internet baglantisi kontrol ediliyor...'
     if (-not (Test-GdpiInternet)) {
-        Exit-Hata 'Internet testi basarisiz. Agin giris sayfasi (captive portal) varsa once tarayicidan oturum acin. (Atlamak icin: -PortalAtla)'
+        # GoodbyeDPI'in DNS yonlendirmesi (--dns-addr) blacklist'ten bagimsiz olarak TUM DNS sorgularini
+        # yonlendirir. Giris sayfali aglarda (yurt, kafe, otel) oturum acilmadan once bu sorgular disari
+        # cikamaz ve giris sayfasinin kendisi acilmaz. Bu yuzden once GoodbyeDPI durdurulup tekrar denenir.
+        $acikti = (@(Get-GdpiRunning).Count -gt 0) -or ($hizmetOnce.Var -and $hizmetOnce.Bizim -and $hizmetOnce.Durum -eq 'Running')
+        if ($acikti -and -not $DryRun) {
+            Write-Log 'Internet testi basarisiz ve GoodbyeDPI acik. Giris sayfasinin acilabilmesi icin GoodbyeDPI durduruluyor...' 'Yellow'
+            if ($hizmetOnce.Var -and $hizmetOnce.Bizim) { Stop-GdpiHizmet }
+            foreach ($p in @(Get-GdpiRunning)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } }
+            Start-Sleep -Seconds 1
+            ipconfig /flushdns | Out-Null
+            if (Test-GdpiInternet) {
+                Write-Log 'GoodbyeDPI durdurulunca internet geldi; ayar yeniden olculecek.' 'Yellow'
+            } else {
+                Exit-Hata 'GoodbyeDPI durduruldu. Agin giris sayfasi varsa (or. KYK/GSB yurtlarinda wifi.gsb.gov.tr) simdi tarayicidan oturum acin, sonra tekrar baslatin.'
+            }
+        } else {
+            Exit-Hata 'Internet testi basarisiz. Agin giris sayfasi (captive portal) varsa once tarayicidan oturum acin (or. KYK/GSB yurtlarinda wifi.gsb.gov.tr). (Atlamak icin: -PortalAtla)'
+        }
     }
 }
 
@@ -157,7 +174,14 @@ if ($dnsSecim.Secilen) {
     $bozuk = @($adlar | Where-Object { -not $dnsCevap.Sonuc[$_].Ok })
     if ($bozuk.Count) { Write-Log "  Windows DNS: $($cozulen.Count)/$($adlar.Count) (sorunlu: $(($bozuk | ForEach-Object { "$_ [$($dnsCevap.Sonuc[$_].Aciklama)]" }) -join ', '))" 'Yellow' }
     else { Write-Log "  Windows DNS: $($adlar.Count)/$($adlar.Count)" 'Green' }
-    Write-Log '  Not: Ag DNS duzeyinde de engelliyorsa bu adresler acilmaz. Windows ayarlarindan DNS''i degistirmek (or. 1.1.1.1) yardimci olabilir.' 'Yellow'
+    # Windows DNS'inin cozemedikleri gercekten yok mu, yoksa ag DNS duzeyinde mi engelliyor? HTTPS (DoH) ile sor.
+    $dnsEngelli = @($bozuk | Where-Object { (Invoke-GdpiDohProbe $_).Ok })
+    if ($dnsEngelli.Count) {
+        Write-Log "  DNS ENGELI: $($dnsEngelli -join ', ') HTTPS uzerinden (DoH) cozuluyor ama bu agin DNS'i cozmuyor." 'Red'
+        Write-Log '  Bu agda DNS sunucularina da ulasilamadigi icin GoodbyeDPI bu DNS engelini asamaz; bu adresler acilmayacak.' 'Red'
+        Write-Log '  Cozum: Windows ayarlarinda bu ag icin sifreli DNS''i (DNS over HTTPS, or. 1.1.1.1) acin. Giris sayfali aglarda' 'Yellow'
+        Write-Log '  bunu oturum ACTIKTAN sonra yapin; aksi halde giris sayfasi acilmayabilir.' 'Yellow'
+    }
     $dnsSecim = [pscustomobject]@{ Secilen = $null; Tam = ($bozuk.Count -eq 0); Cozulemeyen = $bozuk }
     $dnsEtiket = 'Windows DNS (yonlendirme yok)'
 }

@@ -83,16 +83,22 @@ function Resolve-GdpiSistem([string]$n) {
         return ''
     } catch { return 'COZULEMEDI' }
 }
-$sistemSorun = 0; $gecici = @()
+$sistemSorun = 0; $gecici = @(); $dnsEngelSayisi = 0
 foreach ($n in $adlar) {
     $h = Resolve-GdpiSistem $n
     if ($h) {
         Start-Sleep -Milliseconds 300
         $h2 = Resolve-GdpiSistem $n
         if (-not $h2) { $gecici += $n; continue }
-        Out-Rapor "$n : $h2" 'Yellow'; $sistemSorun++
+        # Ag DNS duzeyinde mi engelliyor? HTTPS uzerinden (DoH, agin DNS yakalamasindan etkilenmez) karsilastir.
+        $doh = Invoke-GdpiDohProbe $n
+        if ($doh.Ok) { Out-Rapor "$n : $h2  -> DNS ENGELI ($($doh.Saglayici) DoH cozuyor: $($doh.Ipler[0]))" 'Red'; $dnsEngelSayisi++ }
+        elseif ($doh.Saglayici) { Out-Rapor "$n : $h2  (DoH da cozemedi - ad gercekten yok olabilir)" 'Yellow' }
+        else { Out-Rapor "$n : $h2  (DoH'a ulasilamadi)" 'Yellow' }
+        $sistemSorun++
     }
 }
+if ($dnsEngelSayisi) { $oneriler.Add("Bu agin DNS'i $dnsEngelSayisi adresi engelliyor (DoH ile cozuluyor). Bolum 4'te calisan bir DNS sunucusu varsa GoodbyeDPI bunu asar; yoksa Windows'ta sifreli DNS (DoH) acmak gerekir.") }
 if ($gecici.Count) { Out-Rapor "Gecici hata (tekrar denemede cozuldu): $($gecici -join ', ')" }
 if ($sistemSorun -eq 0) { Out-Rapor "Tum $($adlar.Count) adres duzgun cozuldu." 'Green' }
 elseif (-not $proc.Count) { $oneriler.Add('Windows DNS''i bazi adresleri bozuk cozuyor; GoodbyeDPI''in DNS yonlendirmesi bunu duzeltir.') }

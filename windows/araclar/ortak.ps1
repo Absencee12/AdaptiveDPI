@@ -46,6 +46,7 @@ $Global:GdpiDnsV6 = @(
 $Global:GdpiModlar = @(
     '-9',
     '-5 -q',
+    '-q --native-frag -f 2 -e 2 --frag-by-sni',   # sahte paketsiz: yalnizca SNI'dan bolme (TTL mesafesinden bagimsiz)
     '-5 --auto-ttl 1-4-5 -q',
     '-5 --set-ttl 3 -q',
     '-5 --set-ttl 4 -q',
@@ -250,6 +251,31 @@ function ConvertTo-GdpiCozumSonucu([string[]]$Ipler, [string]$Hata = '') {
     }
     $ilk = $null; if ($gecerli.Count) { $ilk = $gecerli[0] }
     return [pscustomobject]@{ Ok = [bool]$ilk; Ip = $ilk; Ipler = $gecerli; Aciklama = $acik }
+}
+
+# DNS-over-HTTPS (JSON) cevabindan A kayitlarini cikarir (saf fonksiyon, test edilir)
+function ConvertFrom-GdpiDohCevap($Cevap) {
+    if ($null -eq $Cevap -or -not ($Cevap.PSObject.Properties.Name -contains 'Answer')) { return @() }
+    return @($Cevap.Answer | Where-Object { $_.type -eq 1 -and $_.data } | ForEach-Object { "$($_.data)" })
+}
+
+# Bir adi HTTPS uzerinden (DoH) cozer: Cloudflare, olmazsa Google. Agin DNS'ini (port 53 dahil
+# tum UDP DNS'i) yakalayan / zehirleyen aglarda "dogru cevap ne olmali" sorusu icin kullanilir.
+# Donus: Ok, Ipler, Saglayici; ulasilamazsa Ok=$false ve Saglayici=$null.
+function Invoke-GdpiDohProbe([string]$Name, [int]$TimeoutSec = 5) {
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+    $saglayicilar = @(
+        @{ Ad = 'Cloudflare'; Url = "https://1.1.1.1/dns-query?name=$Name&type=A" },
+        @{ Ad = 'Google'; Url = "https://8.8.8.8/resolve?name=$Name&type=A" }
+    )
+    foreach ($s in $saglayicilar) {
+        try {
+            $c = Invoke-RestMethod -Uri $s.Url -Headers @{ accept = 'application/dns-json' } -TimeoutSec $TimeoutSec -ErrorAction Stop
+            $ipler = @(ConvertFrom-GdpiDohCevap $c | Where-Object { Test-GdpiPublicIPv4 $_ } | Select-Object -Unique)
+            return [pscustomobject]@{ Ok = ($ipler.Count -gt 0); Ipler = $ipler; Saglayici = $s.Ad }
+        } catch { }
+    }
+    return [pscustomobject]@{ Ok = $false; Ipler = @(); Saglayici = $null }
 }
 
 # Yedek: hicbir aday DNS sunucusuna ulasilamazsa (ag standart disi DNS portlarini kapatmissa) adlar
