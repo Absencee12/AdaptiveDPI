@@ -76,6 +76,7 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 | **6. Tanı raporu** | Hiçbir şeyi değiştirmeden ağ raporu üretir: hangi DNS bozuk, hangi port yakalanıyor, hangi adres hangi IP'de neden engelli (SNI / IP / sahte sertifika). Sonuç `tani_rapor.txt`'ye yazılır. |
 | **7. Site listesini düzenle** | `hedefler.txt`'yi Not Defteri'nde açar ve kaydettikten sonra biçimini kontrol eder. |
 | **9. Kapsam** | Atlatmanın uygulanacağı siteler: **tüm siteler, sorun olursa yalnızca liste** (varsayılan), her zaman tüm siteler ya da yalnızca `hedefler.txt`. |
+| **10. Bir site açılmıyor** | Yazdığınız siteyi dener ve neden açılmadığını söyler: DNS engeli, SNI engeli (GoodbyeDPI aşabilir), IP engeli ya da araya girme (aşamaz). Aşılabilirse siteyi `hedefler.txt`'nin `[Eklenen]` grubuna ekleyip bu siteyi de açan modu arar. |
 
 > **Bekçi (kendi kendine bakım):** Kalıcı kurulumla birlikte SYSTEM hesabıyla çalışan bir zamanlanmış görev kurulur. Windows açılışında, her ağ bağlantısında ve 5 dakikada bir şunları yapar:
 > - **Ağ değişince:** Hizmet başka bir ağ için ayarlıysa bu ağ için yeniden ayarlar (kayıtlı ayar varsa birkaç saniyede, yoksa ölçerek).
@@ -114,7 +115,7 @@ cdn.ornek-cdn.net    # site açılıp görseller/medya gelmiyorsa CDN adreslerin
 
 `[Kontrol]` grubu özeldir: buradaki siteler engelli olmamalıdır. Bir mod bunları bozarsa o mod elenir.
 
-`[Ornek]` grubu da özeldir: farklı sunucularda (CDN) ve farklı engel türlerinde birkaç örnek engelli site (Wattpad, Tor Project, Proton VPN). Bunları da açan mod tercih edilir; açılamazlarsa ayar yine geçerli sayılır. Türkiye'de engelli tüm siteler bilerek eklenmez: sayıları yüz binlercedir, çoğu DNS ya da IP engelidir (GoodbyeDPI'ın değil DNS yönlendirmesinin işi ya da hiç aşılamaz) ve bir mod bir engel türünü aşınca o türdeki tüm siteleri açar. Önemli sitelerinizi menüden **7** ile ekleyin.
+`[Ornek]` grubu da özeldir: farklı sunucularda (CDN) ve farklı engel türlerinde birkaç örnek engelli site (Wattpad, Tor Project, Proton VPN). Bunları da açan mod tercih edilir; açılamazlarsa ayar yine geçerli sayılır. Türkiye'de engelli tüm siteler bilerek eklenmez: sayıları yüz binlercedir, çoğu DNS ya da IP engelidir (GoodbyeDPI'ın değil DNS yönlendirmesinin işi ya da hiç aşılamaz) ve bir mod bir engel türünü aşınca o türdeki tüm siteleri açar. Açılmayan bir siteyi menüden **10** ile kontrol edip ekleyebilirsiniz (`[Eklenen]` grubu da `[Ornek]` gibi tercihlidir: açılamazsa ayarı engellemez).
 
 Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Network** sekmesinden görebilirsiniz.
 

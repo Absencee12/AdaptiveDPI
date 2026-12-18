@@ -15,6 +15,7 @@ KULLANIM
      2  Baştan ayarla    Başka bir ağa geçtiyseniz ya da bir şey açılmıyorsa.
      5  Kaldır           Hizmeti ve sürücü kaydını kaldırır.
      6  Tanı raporu      Hiçbir şeyi değiştirmeden ağdaki engelleri raporlar.
+     10 Bir site açılmıyor Siteyi dener, engel türünü söyler, gerekirse listeye ekler.
 
 ÖNEMLİ
 ------
