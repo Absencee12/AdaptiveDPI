@@ -4,6 +4,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File paket_olustur.ps1 -Kaynak <klasor>
 #
 # -Kaynak: x86\, x86_64\ ve licenses\ klasorlerini iceren bir GoodbyeDPI-Turkey surum klasoru
+#          (yerelde windows\ klasorune koyulabilir; bu uc klasor git disinda tutulur)
 #          (GitHub surumler sayfasindaki ZIP'in cikarilmis hali). Ikili dosyalar bu repoda tutulmaz.
 # Cikti : dist\AdaptiveDPI-<surum>.zip ve dist\AdaptiveDPI-<surum>.sha256.txt
 #

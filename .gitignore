@@ -10,6 +10,7 @@ macos/launchd/com.cagritaskn.goodbyedpi-turkey.plist
 # Windows: yerel test icin kopyalanan derlenmis dosyalar ve calisma ciktilari
 windows/x86/
 windows/x86_64/
+windows/licenses/
 windows/*.log
 windows/*.log.1
 windows/tani_rapor.txt
