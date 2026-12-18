@@ -190,6 +190,28 @@ $hl2 = Join-Path $env:TEMP 'gdpi_test_hedefler2.txt'; Set-Content $hl2 $y2 -Enco
 $hh2 = Read-GdpiHedefler $hl2; Remove-Item $hl2
 Assert-Esit 'w.com z.com' ((@($hh2.Testler | Where-Object { $_.Ornek }) | ForEach-Object { $_.Ad }) -join ' ') 'Eklenen grubu tercihli (ornek gibi) sayilir'
 
+Write-Host 'Compare-GdpiSurum'
+Assert-Esit -1 (Compare-GdpiSurum '0.3.0' 'v0.4.0') 'eski < yeni'
+Assert-Esit 0 (Compare-GdpiSurum 'v0.3.0' '0.3') 'v oneki ve eksik parca'
+Assert-Esit 1 (Compare-GdpiSurum '0.10.0' '0.9.5') 'sayisal karsilastirma (10 > 9)'
+Assert-Esit -1 (Compare-GdpiSurum '0.4.0-beta' '0.4.0') 'on surum, kararli surumden eski'
+Assert-Esit 1 (Compare-GdpiSurum '0.4.0' '0.4.0-rc1') 'kararli, on surumden yeni'
+Assert-Esit '' (Compare-GdpiSurum '0.3.0' 'son-surum') 'bozuk etiket: karsilastirilmaz'
+
+Write-Host 'Get/Set-GdpiAyar'
+$eskiVeri = $Global:GdpiVeriDizini
+$Global:GdpiVeriDizini = Join-Path $env:TEMP "gdpi_test_$(Get-Random)"
+Assert-Esit 'Otomatik' (Get-GdpiKapsamTercihi) 'ayar yokken varsayilan kapsam'
+Assert-Esit '' (Get-GdpiGuncellemeIzni) 'guncelleme izni henuz sorulmadi'
+Set-GdpiKapsamTercihi 'Liste'; Set-GdpiAyar 'GuncellemeKontrolu' $true
+Assert-Esit 'Liste' (Get-GdpiKapsamTercihi) 'kapsam baska ayar yazilinca korunur'
+Assert-Esit $true (Get-GdpiGuncellemeIzni) 'guncelleme izni okunur'
+Set-GdpiAyar 'GuncellemeKontrolu' $false
+Assert-Esit $false (Get-GdpiGuncellemeIzni) 'izin kapatilabilir'
+Assert-Esit 'Liste' (Get-GdpiKapsamTercihi) 'kapsam hala korunuyor'
+Remove-Item $Global:GdpiVeriDizini -Recurse -Force
+$Global:GdpiVeriDizini = $eskiVeri
+
 Write-Host 'ConvertTo-GdpiKurulumKoku'
 Assert-Esit 'C:\AdaptiveDPI' (ConvertTo-GdpiKurulumKoku '"C:\AdaptiveDPI\x86_64\goodbyedpi.exe" -5 -q --blacklist C:\AdaptiveDPI\x86_64\gdpi_blacklist.txt') 'tirnakli yol'
 Assert-Esit 'C:\X' (ConvertTo-GdpiKurulumKoku 'C:\X\x86\goodbyedpi.exe -9') 'tirnaksiz yol'

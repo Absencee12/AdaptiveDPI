@@ -529,17 +529,88 @@ function Measure-GdpiMod($Once, $Sonra, [string[]]$KontrolAdlari = @(), [string[
 #   Tum:   yalnizca tum siteler.   Liste: yalnizca hedefler.txt'deki siteler.
 $Global:GdpiKapsamlar = @('Otomatik', 'Tum', 'Liste')
 function Get-GdpiAyarYolu { return (Join-Path $Global:GdpiVeriDizini 'ayarlar.json') }
-function Get-GdpiKapsamTercihi {
+# ayarlar.json'daki bir deger (yoksa $Varsayilan). Diger ayarlar korunarak yazilir.
+function Get-GdpiAyar([string]$Ad, $Varsayilan = $null) {
     $y = Get-GdpiAyarYolu
     if (Test-Path $y) {
-        try { $k = (Get-Content $y -Raw | ConvertFrom-Json).Kapsam; if ($Global:GdpiKapsamlar -contains $k) { return $k } } catch { }
+        try { $j = Get-Content $y -Raw | ConvertFrom-Json; if ($j.PSObject.Properties.Name -contains $Ad) { return $j.$Ad } } catch { }
     }
+    return $Varsayilan
+}
+function Set-GdpiAyar([string]$Ad, $Deger) {
+    $h = [ordered]@{}
+    $y = Get-GdpiAyarYolu
+    if (Test-Path $y) {
+        try { $j = Get-Content $y -Raw | ConvertFrom-Json; foreach ($p in $j.PSObject.Properties) { $h[$p.Name] = $p.Value } } catch { }
+    }
+    $h[$Ad] = $Deger
+    New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null
+    ([pscustomobject]$h | ConvertTo-Json) | Set-Content -Path $y -Encoding UTF8
+}
+# ---------------------------------------------------------------------------
+# GUNCELLEME KONTROLU (istege bagli; yalnizca menude, gunde en fazla bir kez; indirme yapmaz)
+# ---------------------------------------------------------------------------
+
+$Global:GdpiDepo = 'Absencee12/AdaptiveDPI'
+
+# Surum karsilastirma: 'v0.4.0' / '0.4' / '0.4.0-beta'. Donus: -1 (A eski), 0, 1 (A yeni); bicim bozuksa $null.
+# On surum eki (-beta) ayni numarali kararli surumden eski sayilir.
+function Compare-GdpiSurum([string]$A, [string]$B) {
+    $c = {
+        param($s)
+        if ($s -notmatch '^\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[0-9A-Za-z.-]+)?\s*$') { return $null }
+        return @([int]$Matches[1], [int]("0$($Matches[2])"), [int]("0$($Matches[3])"), [bool]$Matches[4])
+    }
+    $x = & $c $A; $y = & $c $B
+    if ($null -eq $x -or $null -eq $y) { return $null }
+    for ($i = 0; $i -lt 3; $i++) { if ($x[$i] -ne $y[$i]) { return $(if ($x[$i] -lt $y[$i]) { -1 } else { 1 }) } }
+    if ($x[3] -ne $y[3]) { return $(if ($x[3]) { -1 } else { 1 }) }
+    return 0
+}
+
+# Kullanici izin verdi mi: $true / $false / $null (henuz sorulmadi)
+function Get-GdpiGuncellemeIzni { $v = Get-GdpiAyar 'GuncellemeKontrolu' $null; if ($null -eq $v) { return $null }; return [bool]$v }
+
+# GitHub'daki son kararli surum. Onbellek: %ProgramData%\AdaptiveDPI\guncelleme.json (24 saat).
+# Donus: @{ Surum; Url; Tarih; Yeni (bu surumden yeni mi) } ya da $null (ulasilamadi / surum yok).
+function Get-GdpiSonSurum([switch]$Zorla) {
+    $y = Join-Path $Global:GdpiVeriDizini 'guncelleme.json'
+    $kayit = $null
+    if (Test-Path $y) { try { $kayit = Get-Content $y -Raw | ConvertFrom-Json } catch { } }
+    $taze = $false
+    if ($kayit -and $kayit.PSObject.Properties.Name -contains 'Kontrol') {
+        try { $taze = ((Get-Date) - [datetime]$kayit.Kontrol).TotalHours -lt 24 } catch { }
+    }
+    if ($Zorla -or -not $taze) {
+        $yeniKayit = [ordered]@{ Kontrol = (Get-Date).ToString('o'); Surum = $null; Url = $null; Tarih = $null }
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            # Istek yalnizca surum bilgisini alir; kullanici ya da ag bilgisi gonderilmez.
+            $r = Invoke-RestMethod -Uri "https://api.github.com/repos/$($Global:GdpiDepo)/releases/latest" `
+                -Headers @{ 'User-Agent' = 'AdaptiveDPI'; Accept = 'application/vnd.github+json' } -TimeoutSec 5 -ErrorAction Stop
+            $yeniKayit.Surum = "$($r.tag_name)"; $yeniKayit.Url = "$($r.html_url)"; $yeniKayit.Tarih = "$($r.published_at)"
+        } catch {
+            # 404: henuz surum yayimlanmamis (gecerli cevap). Diger hatalarda eski kayit korunur.
+            $kod = $null; try { $kod = [int]$_.Exception.Response.StatusCode } catch { }
+            if ($kod -ne 404) { if ($kayit) { $yeniKayit = $null } else { return $null } }
+        }
+        if ($yeniKayit) {
+            try { New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null; ([pscustomobject]$yeniKayit | ConvertTo-Json) | Set-Content $y -Encoding UTF8 } catch { }
+            $kayit = [pscustomobject]$yeniKayit
+        }
+    }
+    if (-not $kayit -or -not $kayit.Surum) { return $null }
+    return [pscustomobject]@{ Surum = $kayit.Surum; Url = $kayit.Url; Tarih = $kayit.Tarih; Yeni = ((Compare-GdpiSurum $Global:GdpiSurum $kayit.Surum) -eq -1) }
+}
+
+function Get-GdpiKapsamTercihi {
+    $k = Get-GdpiAyar 'Kapsam' 'Otomatik'
+    if ($Global:GdpiKapsamlar -contains $k) { return $k }
     return 'Otomatik'
 }
 function Set-GdpiKapsamTercihi([string]$Kapsam) {
     if ($Global:GdpiKapsamlar -notcontains $Kapsam) { throw "Gecersiz kapsam: $Kapsam" }
-    New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null
-    ([pscustomobject]@{ Kapsam = $Kapsam } | ConvertTo-Json) | Set-Content -Path (Get-GdpiAyarYolu) -Encoding UTF8
+    Set-GdpiAyar 'Kapsam' $Kapsam
 }
 
 # Bir mod icin denenecek kapsamlar (Blacklist degerleri, sirayla).

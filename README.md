@@ -77,6 +77,7 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 | **7. Site listesini düzenle** | `hedefler.txt`'yi Not Defteri'nde açar ve kaydettikten sonra biçimini kontrol eder. |
 | **9. Kapsam** | Atlatmanın uygulanacağı siteler: **tüm siteler, sorun olursa yalnızca liste** (varsayılan), her zaman tüm siteler ya da yalnızca `hedefler.txt`. |
 | **10. Bir site açılmıyor** | Yazdığınız siteyi dener ve neden açılmadığını söyler: DNS engeli, SNI engeli (GoodbyeDPI aşabilir), IP engeli ya da araya girme (aşamaz). Aşılabilirse siteyi `hedefler.txt`'nin `[Eklenen]` grubuna ekleyip bu siteyi de açan modu arar. |
+| **11. Güncelleme kontrolü** | GitHub'daki son sürümü kontrol eder; yeni sürüm varsa indirme sayfasını açar. Menü ilk açılışta bir kez sorar: izin verirseniz menü açılınca günde en fazla bir kez yalnızca son sürüm numarası okunur. Hiçbir şey otomatik indirilmez veya kurulmaz. |
 
 > **Bekçi (kendi kendine bakım):** Kalıcı kurulumla birlikte SYSTEM hesabıyla çalışan bir zamanlanmış görev kurulur. Windows açılışında, her ağ bağlantısında ve 5 dakikada bir şunları yapar:
 > - **Ağ değişince:** Hizmet başka bir ağ için ayarlıysa bu ağ için yeniden ayarlar (kayıtlı ayar varsa birkaç saniyede, yoksa ölçerek).

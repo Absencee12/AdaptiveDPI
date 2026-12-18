@@ -88,6 +88,11 @@ function Show-Durum {
     }
     foreach ($s in @(Get-GdpiBilinenSorunlar)) { Write-Renkli "  SORUN   : $s" 'Red' }
 
+    if (Get-GdpiGuncellemeIzni) {
+        $g = Get-GdpiSonSurum
+        if ($g -and $g.Yeni) { Write-Renkli "  GÜNCELLEME: AdaptiveDPI $($g.Surum) çıktı (sizdeki $($Global:GdpiSurum)). İndirme sayfası için 11." 'Cyan' }
+    }
+
     $calisma = Get-CalismaKoku
     if ($calisma -ne $kok) {
         Write-Renkli "  NOT     : Kalıcı kurulum $calisma klasöründe; 1, 2, 6-10 orada çalışır." 'Yellow'
@@ -244,6 +249,29 @@ function Invoke-SiteKontrol {
     }
 }
 
+function Invoke-Guncelleme {
+    Write-Renkli "Kurulu sürüm: $($Global:GdpiSurum)"
+    Write-Renkli 'GitHub kontrol ediliyor...' 'DarkGray'
+    $g = Get-GdpiSonSurum -Zorla
+    if (-not $g) {
+        Write-Renkli 'Yayımlanmış bir sürüm bulunamadı ya da GitHub''a ulaşılamadı.' 'Yellow'
+    } elseif ($g.Yeni) {
+        Write-Renkli "Yeni sürüm var: $($g.Surum)" 'Green'
+        Write-Renkli 'Güncellemek için: indirme sayfasından ZIP''i indirip açın, içindeki AdaptiveDPI.cmd''de 3''ü seçin' 'DarkGray'
+        Write-Renkli '(kurulu kopya güncellenir; site listeniz ve ağ ayarlarınız korunur).' 'DarkGray'
+        if (Read-Onay 'İndirme sayfası tarayıcıda açılsın mı?') { Start-Process $g.Url }
+    } else {
+        Write-Renkli "Güncel (GitHub'daki son sürüm: $($g.Surum))." 'Green'
+    }
+    Write-Host ''
+    $acik = [bool](Get-GdpiGuncellemeIzni)
+    $durum = 'KAPALI'; if ($acik) { $durum = 'açık' }
+    if (Read-Onay "Menü açılışındaki otomatik kontrol şu an $durum. Değiştirilsin mi?") {
+        Set-GdpiAyar 'GuncellemeKontrolu' (-not $acik)
+        Write-Renkli "Otomatik kontrol: $(if (-not $acik) { 'açık' } else { 'kapalı' })" 'Green'
+    }
+}
+
 function Invoke-KapsamDegistir {
     Write-Renkli "Şu anki kapsam: $($kapsamAdlari[(Get-GdpiKapsamTercihi)])"
     Write-Host ''
@@ -266,6 +294,16 @@ function Invoke-KapsamDegistir {
 # --- Döngü --------------------------------------------------------------------
 if (-not (Test-GdpiAdmin)) { Write-Renkli 'Menü yönetici olarak çalışmalı. AdaptiveDPI.cmd ile açın.' 'Red'; Wait-Tus; exit 1 }
 
+# Güncelleme kontrolü: yalnızca bir kez sorulur; cevap 11 ile değiştirilebilir.
+if ($null -eq (Get-GdpiGuncellemeIzni)) {
+    Clear-Host
+    Write-Renkli 'Yeni AdaptiveDPI sürümleri çıktığında menüde haber verilsin mi?' 'Cyan'
+    Write-Renkli 'Menü açılınca günde en fazla bir kez GitHub''dan yalnızca son sürüm numarası okunur.' 'DarkGray'
+    Write-Renkli 'Hiçbir şey otomatik indirilmez veya kurulmaz. Sonradan menüdeki 11 ile değiştirebilirsiniz.' 'DarkGray'
+    Write-Host ''
+    Set-GdpiAyar 'GuncellemeKontrolu' (Read-Onay 'Güncelleme kontrolü açılsın mı?')
+}
+
 while ($true) {
     Show-Durum
     Write-Host '  1. Başlat (bu ağ için kayıtlı ayarla ya da ölçerek)'
@@ -278,6 +316,7 @@ while ($true) {
     Write-Host '  8. Günlüğü aç'
     Write-Host "  9. Kapsam: $($kapsamAdlari[(Get-GdpiKapsamTercihi)]) (değiştir)"
     Write-Host ' 10. Bir site açılmıyor (kontrol et, gerekirse listeye ekle)'
+    Write-Host ' 11. Güncelleme kontrolü'
     Write-Host '  0. Çıkış'
     Write-Host ''
     $s = Read-Host 'Seçiminiz'
@@ -296,6 +335,7 @@ while ($true) {
         }
         '9' { Invoke-KapsamDegistir; Wait-Tus }
         '10' { Invoke-SiteKontrol; Wait-Tus }
+        '11' { Invoke-Guncelleme; Wait-Tus }
         '0' { exit 0 }
         default { }
     }
