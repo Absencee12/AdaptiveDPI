@@ -114,6 +114,8 @@ cdn.ornek-cdn.net    # site açılıp görseller/medya gelmiyorsa CDN adreslerin
 
 `[Kontrol]` grubu özeldir: buradaki siteler engelli olmamalıdır. Bir mod bunları bozarsa o mod elenir.
 
+`[Ornek]` grubu da özeldir: farklı sunucularda (CDN) ve farklı engel türlerinde birkaç örnek engelli site (Wattpad, Tor Project, Proton VPN). Bunları da açan mod tercih edilir; açılamazlarsa ayar yine geçerli sayılır. Türkiye'de engelli tüm siteler bilerek eklenmez: sayıları yüz binlercedir, çoğu DNS ya da IP engelidir (GoodbyeDPI'ın değil DNS yönlendirmesinin işi ya da hiç aşılamaz) ve bir mod bir engel türünü aşınca o türdeki tüm siteleri açar. Önemli sitelerinizi menüden **7** ile ekleyin.
+
 Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Network** sekmesinden görebilirsiniz.
 
 ## Giriş sayfalı ağlar (KYK/GSB yurtları, kafe, otel)

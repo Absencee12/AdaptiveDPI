@@ -87,6 +87,7 @@ if (-not $DryRun) {
 try { $hedef = Read-GdpiHedefler } catch { Exit-Hata $_.Exception.Message }
 $adlar = @($hedef.Testler | ForEach-Object { $_.Ad })
 $kontrolAdlari = @($hedef.Testler | Where-Object { $_.Kontrol } | ForEach-Object { $_.Ad })
+$ornekAdlari = @($hedef.Testler | Where-Object { $_.Ornek } | ForEach-Object { $_.Ad })
 Write-Log "Hedef listesi: $($adlar.Count) adres, $(@($hedef.Testler | ForEach-Object { $_.Grup } | Sort-Object -Unique).Count) grup."
 
 if (-not $PortalAtla) {
@@ -316,7 +317,7 @@ function Test-Mod([string]$Mod, [bool]$Blacklist) {
         return $null
     }
     $sonra = Invoke-GdpiAdresTesti $adIpler
-    $o = Measure-GdpiMod $once $sonra $kontrolAdlari
+    $o = Measure-GdpiMod $once $sonra $kontrolAdlari $ornekAdlari
     Format-Durumlar $sonra
     Write-Log "  acilan: $($o.Acilan.Count)  bozulan: $($o.Bozulan.Count)  hala engelli: $($o.Kalan.Count)  puan: $($o.Puan)"
     if ($o.Bozulan.Count) { Write-Log "  BOZULAN: $($o.Bozulan -join ', ')" 'Red' }
@@ -330,12 +331,12 @@ if ($engelli.Count -eq 0) {
 $denemeler = @()
 $secilen = $null
 $denenen = @{}          # "mod|bl" -> olcum (ya da $null: exe hemen kapandi)
-function Invoke-Deneme([string]$Mod, [bool]$Bl) {
+function Invoke-Deneme([string]$Mod, [bool]$Bl, [bool]$KabulYeterli = $false) {
     $anahtar = "$Mod|$Bl"
     if ($denenen.ContainsKey($anahtar)) { return $null }
     $d = Test-Mod $Mod $Bl
     $denenen[$anahtar] = $(if ($d) { $d.Olcum } else { $null })
-    if ($d) { $script:denemeler += $d; if ($d.Olcum.Tam) { return $d } }
+    if ($d) { $script:denemeler += $d; if ($d.Olcum.Tam -or ($KabulYeterli -and $d.Olcum.Yeterli)) { return $d } }
     Stop-Gdpi
     return $null
 }
@@ -343,14 +344,16 @@ $ilkBl = Get-GdpiIlkKapsam $kapsamTercihi
 # 0) Kayitli profilin modu ve (gecerliyse) kapsami
 if ($profil -and $profil.Mod) {
     $pBl = $ilkBl; if ($null -ne $profilKapsami) { $pBl = $profilKapsami }
-    $secilen = Invoke-Deneme $profil.Mod $pBl
+    # Kayitli ayar zorunlu siteleri aciyorsa yeterli (hizli baslangic); ornek siteler icin aramaya girilmez
+    $secilen = Invoke-Deneme $profil.Mod $pBl $true
 }
 # 1) Tum modlar tercih edilen ilk kapsamla (Otomatik/Tum: tum siteler)
 if (-not $secilen) {
     foreach ($mod in $modlar) { $secilen = Invoke-Deneme $mod $ilkBl; if ($secilen) { break } }
 }
 # 2) Otomatik: hicbir mod tum sitelerde temiz degilse, normal siteleri bozan modlar yalnizca listeyle
-if (-not $secilen -and $kapsamTercihi -eq 'Otomatik') {
+# (Tum sitelerde temiz calisan bir mod varsa -ornek siteleri acmasa bile- listeye dusulmez.)
+if (-not $secilen -and $kapsamTercihi -eq 'Otomatik' -and @($denemeler | Where-Object { -not $_.Blacklist -and $_.Olcum.Yeterli }).Count -eq 0) {
     $listeyle = @($modlar | Where-Object { Test-GdpiListeyleDene $kapsamTercihi $denenen["$_|False"] })
     if ($listeyle.Count) {
         Write-Log 'Hicbir mod tum sitelerde normal siteleri bozmadan calismadi; yalnizca hedefler.txt ile deneniyor.' 'Yellow'
@@ -410,7 +413,7 @@ if ($hizmetModu) {
         # Hizmetle ayni sonucun alindigini dogrula (blacklist tam yolu, surucu kaydi vb.)
         Write-Log 'Hizmet calisirken adresler yeniden olculuyor...'
         $hz = Invoke-GdpiAdresTesti $adIpler
-        $ho = Measure-GdpiMod $once $hz $kontrolAdlari
+        $ho = Measure-GdpiMod $once $hz $kontrolAdlari $ornekAdlari
         Format-Durumlar $hz
         if ($ho.Acilan.Count -lt $secilen.Olcum.Acilan.Count -or $ho.Bozulan.Count -gt $secilen.Olcum.Bozulan.Count) {
             throw "hizmetle olcum pencere modundakinden kotu (acilan $($ho.Acilan.Count)/$($secilen.Olcum.Acilan.Count), bozulan $($ho.Bozulan.Count))"
