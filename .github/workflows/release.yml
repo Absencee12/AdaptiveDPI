@@ -42,7 +42,7 @@ jobs:
           if ($e -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Gecersiz etiket: $e (ornek v0.4.0)" }
           "etiket=$e" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ steps.etiket.outputs.etiket }}
 
@@ -76,6 +76,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # gh "surum yok" gibi durumlari stderr'e yazar; Actions'in varsayilan Stop ayari bunu hataya cevirmesin
+          $ErrorActionPreference = 'Continue'
           $e = '${{ steps.etiket.outputs.etiket }}'
           $s = $e.TrimStart('v')
           $dosyalar = @("dist\AdaptiveDPI-$s.zip", "dist\AdaptiveDPI-$s.sha256.txt")
@@ -84,7 +86,7 @@ jobs:
                     "Kurulu surumden guncelleme: menu acilinca otomatik sorulur ya da menuden 11.`n`n" +
                     "Ikili dosyalar resmi GoodbyeDPI 0.2.3rc3 surumuyle aynidir; ozetler .sha256.txt dosyasinda."
           $on = @(); if ($e -match '-') { $on = @('--prerelease') }
-          gh release view $e *> $null
+          gh release view $e 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $e @dosyalar --clobber
           } else {
