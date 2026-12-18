@@ -8,9 +8,10 @@
 #   - Ag degisimi: hizmet baska bir ag icin ayarliysa bu ag icin yeniden ayarlar.
 #   - Saglik kontrolu: saatte bir, acilmis olmasi gereken birkac adresi dener; iki kez ust uste
 #     sorun gorurse (en fazla 6 saatte bir) yeniden ayarlar.
+#   - Ayarlama basarisiz olursa ayni agda giderek seyrek (15 dk ... 4 saat) yeniden dener.
 # Kullanici menuden "Durdur" dediyse hicbir sey yapmaz. Gunluk: bekci.log
 #
-#   -DryRun  Yalnizca karari gunluge/ekrana yazar, hicbir seyi degistirmez (yonetici gerekmez).
+#   -DryRun  Hicbir seyi degistirmez: karari ve (varsa) saglik kontrolu sonucunu yazar. Yonetici gerekmez.
 
 param([switch]$DryRun)
 
@@ -23,6 +24,8 @@ function Write-Bekci([string]$s) {
     Write-Host $line
     try { Add-Content -Path $logDosya -Value $line -Encoding UTF8 } catch { }
 }
+# Gizli SYSTEM gorevinde hatalar gorunmez: gunluge yaz.
+trap { Write-Bekci "BEKLENMEYEN HATA: $($_.Exception.Message) (satir $($_.InvocationInfo.ScriptLineNumber))"; exit 1 }
 
 $durum = Read-GdpiBekciDurum
 $simdi = Get-Date
@@ -38,20 +41,22 @@ $ag = Get-GdpiAgKimligi
 $kayit = Read-GdpiHizmetKaydi
 
 $girdi = [ordered]@{
-    HizmetBizim       = $h.Bizim
-    HizmetCalisiyor   = ($h.Durum -eq 'Running')
-    KullaniciDurdurdu = (Test-GdpiKullaniciDurdurdu)
-    AgVar             = [bool]$ag
-    InternetVar       = $false
-    AgFarkli          = $false
-    SonAyarlamaDk     = (Get-Dakika $durum.SonAyarlama)
-    SaglikZamani      = ((Get-Dakika $durum.SonSaglik) -lt 0 -or (Get-Dakika $durum.SonSaglik) -ge 60)
+    HizmetBizim          = $h.Bizim
+    HizmetCalisiyor      = ($h.Durum -eq 'Running')
+    KullaniciDurdurdu    = (Test-GdpiKullaniciDurdurdu)
+    AgVar                = [bool]$ag
+    InternetVar          = $false
+    AgFarkli             = $false
+    SonAyarlamaDk        = (Get-Dakika $durum.SonAyarlama)
+    SaglikZamani         = ((Get-Dakika $durum.SonSaglik) -lt 0 -or (Get-Dakika $durum.SonSaglik) -ge 60)
     PortalIcinDurduruldu = [bool]$durum.PortalIcinDurduruldu
+    ArdisikBasarisiz     = [int]$durum.ArdisikBasarisiz
+    BasarisizAyniAg      = ([bool]$ag -and [bool]$ag.Mac -and "$($durum.BasarisizMac)" -eq "$($ag.Mac)")
 }
 if ($ag -and $kayit) { $girdi.AgFarkli = ([bool]$ag.Mac -and "$($kayit.AgGecidiMac)" -ne "$($ag.Mac)") }
 
-# Internet testi pahali (ve bilinen seyrek DNS gecikmesi yuzunden yanilabilir): yalnizca karar icin
-# gerekiyorsa yapilir; "yok" demeden once 10 sn arayla ikinci kez denenir.
+# Internet testi yalnizca karar icin gerekiyorsa yapilir; bilinen seyrek DNS gecikmesi yuzunden
+# "yok" demeden once 10 sn arayla ikinci kez denenir.
 $karar = Get-GdpiBekciKarari ([pscustomobject]$girdi)
 if ($h.Bizim -and -not $girdi.KullaniciDurdurdu -and $girdi.AgVar) {
     $girdi.InternetVar = Test-GdpiInternet
@@ -62,11 +67,37 @@ if ($h.Bizim -and -not $girdi.KullaniciDurdurdu -and $girdi.AgVar) {
 $agMetni = 'yok'
 if ($ag) { $agMetni = "$($ag.Etiket) / $($ag.Mac) / anahtar $($ag.Anahtar)" }
 $ozet = "hizmet=$($h.Durum) ag=[$agMetni] internet=$($girdi.InternetVar) agFarkli=$($girdi.AgFarkli) -> $($karar.Eylem) ($($karar.Neden))"
-# Her 5 dakikada bir "her sey yolunda" yazmak gunlugu sisirir; yalnizca bir sey yapildiginda ya da DryRun'da yaz.
+# Her 5 dakikada bir "her sey yolunda" yazmak gunlugu sisirir; yalnizca bir sey yapilacaksa ya da DryRun'da yaz.
 if ($DryRun -or $karar.Eylem -ne 'Hicbir' -or $durum.PortalIcinDurduruldu) { Write-Bekci $ozet }
-if ($DryRun) { exit 0 }
 
-$durum.SonCalisma = $simdi.ToString('o')
+# Saglik kontrolu: acik olmasi gereken birkac adresi, GoodbyeDPI acikken Windows uzerinden cozerek
+# (uygulamalarin gercekte kullandigi yol) dener. Donus: kapali adlar (bos dizi = sorun yok), $null = olculemedi.
+function Test-Saglik {
+    $profil = $null
+    if ($ag) { $profil = Read-GdpiProfil $ag.Anahtar; if (-not $profil) { $profil = Find-GdpiProfilByMac $ag.Mac } }
+    $adlar = @()
+    if ($profil -and $profil.Acilan) { $adlar = @($profil.Acilan | Select-Object -First 4) }
+    if ($adlar.Count -eq 0) { return $null }
+    $adIpler = @{}
+    foreach ($n in $adlar) {
+        try { $adIpler[$n] = @(Resolve-DnsName $n -Type A -DnsOnly -ErrorAction Stop | Where-Object { $_.Type -eq 'A' } | Select-Object -First 1 | ForEach-Object { $_.IPAddress }) } catch { $adIpler[$n] = @() }
+    }
+    $sonuc = Invoke-GdpiAdresTesti $adIpler 1
+    return ,@($adlar | Where-Object { -not $sonuc.ContainsKey($_) -or $sonuc[$_] -ne 'ACIK' })
+}
+
+if ($DryRun) {
+    if ($karar.Eylem -eq 'SaglikKontrol' -or ($h.Durum -eq 'Running')) {
+        $k = Test-Saglik
+        if ($null -eq $k) { Write-Bekci 'Saglik kontrolu (deneme): bu ag icin profil/adres yok.' }
+        elseif ($k.Count) { Write-Bekci "Saglik kontrolu (deneme): KAPALI: $($k -join ', ')" }
+        else { Write-Bekci 'Saglik kontrolu (deneme): tum adresler acik.' }
+    }
+    exit 0
+}
+
+# Ag yokken (or. acilista ag gelmeden) calisma zamani yazilmaz: hemen ardindan gelen ag olayi atlanmasin.
+if ($ag) { $durum.SonCalisma = $simdi.ToString('o') }
 
 function Invoke-Ayarla([string]$Neden) {
     Write-Bekci "Ayarlama basliyor ($Neden). Ayrinti: oto_baslat.log"
@@ -75,8 +106,16 @@ function Invoke-Ayarla([string]$Neden) {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'oto_baslat.ps1') -Bekci | Out-Null
     $kod = $LASTEXITCODE
     $son = Get-GdpiHizmet
-    Write-Bekci "Ayarlama bitti: cikis kodu $kod, hizmet $($son.Durum)."
-    if ($son.Durum -eq 'Running') { $durum.PortalIcinDurduruldu = $false; $durum.SaglikHata = 0 }
+    $k2 = Read-GdpiHizmetKaydi
+    $basarili = ($son.Durum -eq 'Running' -and $kod -eq 0 -and (-not $ag -or -not $ag.Mac -or ($k2 -and "$($k2.AgGecidiMac)" -eq "$($ag.Mac)")))
+    if ($basarili) {
+        $durum.PortalIcinDurduruldu = $false; $durum.SaglikHata = 0; $durum.ArdisikBasarisiz = 0; $durum.BasarisizMac = $null
+        Write-Bekci "Ayarlama bitti: hizmet $($son.Durum)."
+    } else {
+        $durum.ArdisikBasarisiz = [int]$durum.ArdisikBasarisiz + 1
+        if ($ag) { $durum.BasarisizMac = $ag.Mac }
+        Write-Bekci "Ayarlama BASARISIZ (cikis kodu $kod, hizmet $($son.Durum)); $(Get-GdpiGeriCekilmeDk $durum.ArdisikBasarisiz) dakika sonra yeniden denenecek."
+    }
 }
 
 switch ($karar.Eylem) {
@@ -97,27 +136,15 @@ switch ($karar.Eylem) {
     'Ayarla' { Invoke-Ayarla $karar.Neden }
     'SaglikKontrol' {
         $durum.SonSaglik = $simdi.ToString('o')
-        $profil = $null
-        if ($ag) { $profil = Read-GdpiProfil $ag.Anahtar; if (-not $profil) { $profil = Find-GdpiProfilByMac $ag.Mac } }
-        $adlar = @()
-        if ($profil -and $profil.Acilan) { $adlar = @($profil.Acilan | Select-Object -First 4) }
-        if ($adlar.Count) {
-            # GoodbyeDPI acikken Windows uzerinden cozulen IP'ler (uygulamalarin gercekte kullandigi yol)
-            $adIpler = @{}
-            foreach ($n in $adlar) {
-                try { $adIpler[$n] = @(Resolve-DnsName $n -Type A -DnsOnly -ErrorAction Stop | Where-Object { $_.Type -eq 'A' } | Select-Object -First 1 | ForEach-Object { $_.IPAddress }) } catch { }
+        $kapali = Test-Saglik
+        if ($null -ne $kapali -and $kapali.Count) {
+            $durum.SaglikHata = [int]$durum.SaglikHata + 1
+            Write-Bekci "Saglik kontrolu: acik olmasi gereken adreslerden $($kapali.Count) tanesi kapali ($($kapali -join ', ')); ust uste $($durum.SaglikHata). kez."
+            if ($durum.SaglikHata -ge 2 -and ((Get-Dakika $durum.SonSaglikAyari) -lt 0 -or (Get-Dakika $durum.SonSaglikAyari) -ge 360)) {
+                $durum.SonSaglikAyari = $simdi.ToString('o')
+                Invoke-Ayarla 'saglik kontrolu iki kez basarisiz'
             }
-            $sonuc = Invoke-GdpiAdresTesti $adIpler 1
-            $kapali = @($adlar | Where-Object { -not $sonuc.ContainsKey($_) -or $sonuc[$_] -ne 'ACIK' })
-            if ($kapali.Count) {
-                $durum.SaglikHata = [int]$durum.SaglikHata + 1
-                Write-Bekci "Saglik kontrolu: acik olmasi gereken $($kapali.Count)/$($adlar.Count) adres kapali ($($kapali -join ', ')); ust uste $($durum.SaglikHata). kez."
-                if ($durum.SaglikHata -ge 2 -and ((Get-Dakika $durum.SonSaglikAyari) -lt 0 -or (Get-Dakika $durum.SonSaglikAyari) -ge 360)) {
-                    $durum.SonSaglikAyari = $simdi.ToString('o')
-                    Invoke-Ayarla 'saglik kontrolu iki kez basarisiz'
-                }
-            } else { $durum.SaglikHata = 0 }
-        }
+        } elseif ($null -ne $kapali) { $durum.SaglikHata = 0 }
     }
 }
 Save-GdpiBekciDurum $durum

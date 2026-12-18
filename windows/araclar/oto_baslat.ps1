@@ -50,7 +50,12 @@ if (-not $DryRun) {
     $kilit = Enter-GdpiKilit
     if ($null -eq $kilit) { Exit-Hata 'Baska bir AdaptiveDPI ayarlamasi su an calisiyor (menu ya da bekci). Bitmesini bekleyip tekrar deneyin.' 3 }
     # Kullanici kendisi baslattiysa "Durdur" isareti kalkar; bekci yeniden devreye girer.
-    if (-not $Bekci) { Set-GdpiKullaniciDurdurdu $false }
+    if (-not $Bekci) {
+        Set-GdpiKullaniciDurdurdu $false
+        # Kullanici kendisi ayarladi: bekcinin basarisizlik geri cekilmesini sifirla
+        $bd = Read-GdpiBekciDurum
+        if ([int]$bd.ArdisikBasarisiz -gt 0 -or $bd.PortalIcinDurduruldu) { $bd.ArdisikBasarisiz = 0; $bd.BasarisizMac = $null; $bd.PortalIcinDurduruldu = $false; Save-GdpiBekciDurum $bd }
+    }
     foreach ($s in @(Get-GdpiBilinenSorunlar)) { Write-Log "UYARI: $s" 'Yellow' }
 }
 $exe = Get-GdpiExe
@@ -383,9 +388,23 @@ if ($hizmetModu) {
         })
     } catch {
         Write-Log "Hizmet kurulamadi: $($_.Exception.Message)" 'Red'
-        try { Remove-GdpiHizmet } catch { Write-Log "  $($_.Exception.Message)" 'Red' }
-        Write-Log 'Bu oturum icin pencere modunda baslatiliyor; kalici kurulum YAPILMADI.' 'Yellow'
-        if (-not (Start-Mod $secilen.Mod $secilen.Blacklist)) { Exit-Hata 'Secilen mod baslatilamadi.' }
+        if ($Bekci -and (Get-GdpiHizmet).Bizim) {
+            # Arka planda pencere moduna dusulemez (bekci yalnizca hizmeti yonetir); hizmet bu ayarla
+            # acik kalir, kayit yazilir ki bekci her turda yeniden denemesin. Saglik kontrolu izler.
+            Write-Log 'Bekci modu: hizmet bu ayarla acik birakildi (olcum pencere modundan zayif).' 'Yellow'
+            if ((Get-GdpiHizmet).Durum -ne 'Running') { try { Start-Service $Global:GdpiHizmetAdi -ErrorAction Stop } catch { } }
+            $calismaSekli = 'hizmet'
+            Save-GdpiHizmetKaydi ([ordered]@{
+                Tarih = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Ag = $(if ($ag) { $ag.Etiket }); AgGecidiMac = $(if ($ag) { $ag.Mac })
+                Mod = $secilen.Mod; DnsV4 = $dnsEtiket; Komut = (Get-GdpiHizmet).Yol
+            })
+        } elseif ($Bekci) {
+            Exit-Hata 'Bekci modu: hizmet kurulamadi; pencere moduna gecilmedi.'
+        } else {
+            try { Remove-GdpiHizmet } catch { Write-Log "  $($_.Exception.Message)" 'Red' }
+            Write-Log 'Bu oturum icin pencere modunda baslatiliyor; kalici kurulum YAPILMADI.' 'Yellow'
+            if (-not (Start-Mod $secilen.Mod $secilen.Blacklist)) { Exit-Hata 'Secilen mod baslatilamadi.' }
+        }
     }
 }
 
