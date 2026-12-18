@@ -568,39 +568,92 @@ function Compare-GdpiSurum([string]$A, [string]$B) {
     return 0
 }
 
-# Kullanici izin verdi mi: $true / $false / $null (henuz sorulmadi)
-function Get-GdpiGuncellemeIzni { $v = Get-GdpiAyar 'GuncellemeKontrolu' $null; if ($null -eq $v) { return $null }; return [bool]$v }
+# Guncelleme kontrolu acik mi (varsayilan: acik; menude 11 ile kapatilir)
+function Get-GdpiGuncellemeIzni { return [bool](Get-GdpiAyar 'GuncellemeKontrolu' $true) }
+
+$Global:GdpiGuncellemeApi = "https://api.github.com/repos/$($Global:GdpiDepo)/releases/latest"
+# Indirme adresleri yalnizca bu onekle baslayabilir (baska depo ya da sunucudan dosya alinmaz)
+$Global:GdpiIndirmeOneki = "https://github.com/$($Global:GdpiDepo)/releases/download/"
+
+# GitHub surum cevabindan (releases/latest) paket ve ozet dosyalarinin adresleri (saf).
+# Dosyalar tam adla aranir: AdaptiveDPI-<surum>.zip ve AdaptiveDPI-<surum>.sha256.txt; adresler
+# $Onek ile baslamali. Donus: @{ Surum; Url; Tarih; Zip; Ozet; ZipAdi } (Zip/Ozet bulunamazsa $null).
+function ConvertFrom-GdpiSurumCevabi($R, [string]$Onek) {
+    if (-not $R -or -not $R.tag_name) { return $null }
+    $surum = "$($R.tag_name)" -replace '^v', ''
+    $zipAdi = "AdaptiveDPI-$surum.zip"; $ozetAdi = "AdaptiveDPI-$surum.sha256.txt"
+    $zip = $null; $ozet = $null
+    $varliklar = @(); if ($R.PSObject.Properties.Name -contains 'assets') { $varliklar = @($R.assets) }
+    foreach ($a in $varliklar) {
+        $u = "$($a.browser_download_url)"
+        if (-not $u.StartsWith($Onek, [StringComparison]::OrdinalIgnoreCase) -or $u -match '\.\.') { continue }
+        if ("$($a.name)" -ceq $zipAdi) { $zip = $u } elseif ("$($a.name)" -ceq $ozetAdi) { $ozet = $u }
+    }
+    return [pscustomobject]@{ Surum = "$($R.tag_name)"; Url = "$($R.html_url)"; Tarih = "$($R.published_at)"; Zip = $zip; Ozet = $ozet; ZipAdi = $zipAdi }
+}
+
+# sha256 ozet dosyasi ("<hash>  <yol>" satirlari) -> @{ yol = hash } (saf). Bozuk satirlar atlanir.
+function ConvertFrom-GdpiOzet([string]$Metin) {
+    $h = @{}
+    foreach ($s in ($Metin -split "`r?`n")) {
+        if ($s -match '^\s*([0-9a-fA-F]{64})\s+\*?(\S.*?)\s*$') { $h[$Matches[2]] = $Matches[1].ToLowerInvariant() }
+    }
+    return $h
+}
+
+# Menu acilisinda "guncellensin mi" sorulsun mu (saf): kontrol acik, daha yeni surum var ve kullanici
+# bu surumu daha once reddetmemis.
+function Test-GdpiGuncellemeSorulsun([bool]$Izin, $Son, [string]$Atlanan) {
+    if (-not $Izin -or -not $Son -or -not $Son.Yeni) { return $false }
+    return ($Son.Surum -ne $Atlanan)
+}
 
 # GitHub'daki son kararli surum. Onbellek: %ProgramData%\AdaptiveDPI\guncelleme.json (24 saat).
-# Donus: @{ Surum; Url; Tarih; Yeni (bu surumden yeni mi) } ya da $null (ulasilamadi / surum yok).
-function Get-GdpiSonSurum([switch]$Zorla) {
+# Donus: @{ Surum; Url; Tarih; Zip; Ozet; ZipAdi; Yeni } ya da $null (ulasilamadi / surum yok).
+# -ApiUrl / -Onek yalnizca test icindir; verilirse onbellek kullanilmaz.
+function Get-GdpiSonSurum([switch]$Zorla, [string]$ApiUrl, [string]$Onek) {
+    $test = [bool]$ApiUrl
+    if (-not $ApiUrl) { $ApiUrl = $Global:GdpiGuncellemeApi }
+    if (-not $Onek) { $Onek = $Global:GdpiIndirmeOneki }
     $y = Join-Path $Global:GdpiVeriDizini 'guncelleme.json'
     $kayit = $null
-    if (Test-Path $y) { try { $kayit = Get-Content $y -Raw | ConvertFrom-Json } catch { } }
+    if (-not $test -and (Test-Path $y)) { try { $kayit = Get-Content $y -Raw | ConvertFrom-Json } catch { } }
     $taze = $false
-    if ($kayit -and $kayit.PSObject.Properties.Name -contains 'Kontrol') {
+    if ($kayit -and $kayit.PSObject.Properties.Name -contains 'Kontrol' -and $kayit.PSObject.Properties.Name -contains 'Zip') {
         try { $taze = ((Get-Date) - [datetime]$kayit.Kontrol).TotalHours -lt 24 } catch { }
     }
-    if ($Zorla -or -not $taze) {
-        $yeniKayit = [ordered]@{ Kontrol = (Get-Date).ToString('o'); Surum = $null; Url = $null; Tarih = $null }
+    if ($Zorla -or $test -or -not $taze) {
+        $yeniKayit = [ordered]@{ Kontrol = (Get-Date).ToString('o'); Surum = $null; Url = $null; Tarih = $null; Zip = $null; Ozet = $null; ZipAdi = $null }
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             # Istek yalnizca surum bilgisini alir; kullanici ya da ag bilgisi gonderilmez.
-            $r = Invoke-RestMethod -Uri "https://api.github.com/repos/$($Global:GdpiDepo)/releases/latest" `
-                -Headers @{ 'User-Agent' = 'AdaptiveDPI'; Accept = 'application/vnd.github+json' } -TimeoutSec 5 -ErrorAction Stop
-            $yeniKayit.Surum = "$($r.tag_name)"; $yeniKayit.Url = "$($r.html_url)"; $yeniKayit.Tarih = "$($r.published_at)"
+            $r = Invoke-RestMethod -Uri $ApiUrl -Headers @{ 'User-Agent' = 'AdaptiveDPI'; Accept = 'application/vnd.github+json' } -TimeoutSec 5 -ErrorAction Stop
+            $c = ConvertFrom-GdpiSurumCevabi $r $Onek
+            if ($c) { foreach ($k in 'Surum', 'Url', 'Tarih', 'Zip', 'Ozet', 'ZipAdi') { $yeniKayit[$k] = $c.$k } }
         } catch {
             # 404: henuz surum yayimlanmamis (gecerli cevap). Diger hatalarda eski kayit korunur.
             $kod = $null; try { $kod = [int]$_.Exception.Response.StatusCode } catch { }
             if ($kod -ne 404) { if ($kayit) { $yeniKayit = $null } else { return $null } }
         }
         if ($yeniKayit) {
-            try { New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null; ([pscustomobject]$yeniKayit | ConvertTo-Json) | Set-Content $y -Encoding UTF8 } catch { }
+            if (-not $test) { try { New-Item -ItemType Directory -Force -Path $Global:GdpiVeriDizini | Out-Null; ([pscustomobject]$yeniKayit | ConvertTo-Json) | Set-Content $y -Encoding UTF8 } catch { } }
             $kayit = [pscustomobject]$yeniKayit
         }
     }
     if (-not $kayit -or -not $kayit.Surum) { return $null }
-    return [pscustomobject]@{ Surum = $kayit.Surum; Url = $kayit.Url; Tarih = $kayit.Tarih; Yeni = ((Compare-GdpiSurum $Global:GdpiSurum $kayit.Surum) -eq -1) }
+    return [pscustomobject]@{
+        Surum = $kayit.Surum; Url = $kayit.Url; Tarih = $kayit.Tarih; Zip = $kayit.Zip; Ozet = $kayit.Ozet; ZipAdi = $kayit.ZipAdi
+        Yeni = ((Compare-GdpiSurum $Global:GdpiSurum $kayit.Surum) -eq -1)
+    }
+}
+
+# Kurulu kopyanin kok klasoru (hizmet bizimse ve klasor AdaptiveDPI kurulumuysa), yoksa $null.
+function Get-GdpiKuruluKok {
+    $h = Get-GdpiHizmet
+    if (-not $h.Bizim) { return $null }
+    $k = ConvertTo-GdpiKurulumKoku $h.Yol
+    if ($k -and (Test-Path (Join-Path $k $Global:GdpiKurulumIsaretDosyasi)) -and (Test-Path (Join-Path $k 'araclar\oto_baslat.ps1'))) { return $k }
+    return $null
 }
 
 function Get-GdpiKapsamTercihi {

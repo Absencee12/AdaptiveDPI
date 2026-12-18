@@ -8,4 +8,5 @@ IF ERRORLEVEL 1 (
     powershell -NoProfile -Command "Start-Process -FilePath $env:GDPI_SELF -Verb RunAs"
     EXIT /B
 )
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0araclar\menu.ps1"
+REM "& EXIT /B" ayni satirda: guncelleme bu dosyayi degistirse de cmd dosyayi bir daha okumaz.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0araclar\menu.ps1" & EXIT /B
