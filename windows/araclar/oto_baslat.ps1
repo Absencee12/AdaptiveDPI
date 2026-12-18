@@ -428,8 +428,13 @@ if ($secilen.Olcum.Kalan.Count) { Write-Log "  Hala engelli: $($secilen.Olcum.Ka
 if ($secilen.Blacklist) { Write-Log '  Not: Listede olmayan engelli siteler acilmaz. Eklemek icin hedefler.txt''yi duzenleyin (ya da -TumTrafik kullanin).' }
 Write-Log '  Testler TLS baglantisi seviyesindedir; lutfen asil uygulamada (Discord, Roblox...) da kontrol edin.'
 if ($calismaSekli -eq 'hizmet') {
-    Write-Log '  Hizmet Windows acilisinda otomatik baslar. Bu ayar BU AG icin olculdu; baska bir aga gectiginizde'
-    Write-Log '  AdaptiveDPI menusunden 2 (Bu ag icin bastan ayarla) secenegini kullanin.'
+    if (Test-GdpiBekciKurulu) {
+        Write-Log '  Bekci acik: Windows acilisinda internet testinden sonra baslatir, ag degisince yeniden ayarlar,'
+        Write-Log '  giris sayfali aglarda oturum acilana kadar durdurur. Ayrinti: bekci.log'
+    } else {
+        Write-Log '  Hizmet Windows acilisinda otomatik baslar. Bu ayar BU AG icin olculdu; baska bir aga gectiginizde'
+        Write-Log '  AdaptiveDPI menusunden 2 (Bu ag icin bastan ayarla) secenegini kullanin.'
+    }
 } else {
     Write-Log '  GoodbyeDPI penceresini kapatirsaniz devre disi kalir.'
 }
