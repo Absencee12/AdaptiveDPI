@@ -776,7 +776,6 @@ function Get-GdpiBekciKarariHam($G) {
     if ($G.HizmetCalisiyor) {
         if (-not $G.InternetVar) { return (& $k 'PortalIcinDurdur' 'GoodbyeDPI acikken internet yok (giris sayfasi olabilir)') }
         if ($G.AgFarkli) {
-            if ($G.SonAyarlamaDk -ge 0 -and $G.SonAyarlamaDk -lt 3) { return (& $k 'Hicbir' 'ag farkli ama az once ayarlandi') }
             return (& $k 'Ayarla' 'hizmet baska bir ag icin ayarli')
         }
         if ($G.SaglikZamani) { return (& $k 'SaglikKontrol' 'periyodik saglik kontrolu') }
@@ -784,12 +783,12 @@ function Get-GdpiBekciKarariHam($G) {
     }
     if (-not $G.InternetVar) { return (& $k 'Hicbir' 'internet yok; giris sayfasinda oturum acilmasi bekleniyor') }
     if (-not $G.AgFarkli -and -not $G.PortalIcinDurduruldu) { return (& $k 'Baslat' 'hizmet kapali, ayni ag') }
-    if ($G.SonAyarlamaDk -ge 0 -and $G.SonAyarlamaDk -lt 3) { return (& $k 'Hicbir' 'az once ayarlandi') }
     if ($G.AgFarkli) { return (& $k 'Ayarla' 'hizmet kapali, farkli ag') }
     return (& $k 'Ayarla' 'internet geri geldi; ayar yeniden dogrulaniyor')
 }
 
-# Ayarlama basarisiz olmaya devam ederse ayni agda her 5 dakikada bir yeniden olcmemek icin geri cekilme:
+# Ag degisiminde hemen ayarlanir (olay patlamalarini 1 dk sinir ve kilit, basarisizlik dongusunu bu geri
+# cekilme onler). Ayarlama basarisiz olmaya devam ederse ayni agda her 5 dakikada bir yeniden olcmemek icin geri cekilme:
 # n. ardisik basarisizliktan sonra 15 * 2^(n-1) dakika (en fazla 4 saat). Ek girdiler:
 #   ArdisikBasarisiz (int), BasarisizAyniAg (son basarisiz ayarlama bu ag gecidinde miydi)
 function Get-GdpiGeriCekilmeDk([int]$Ardisik) {
