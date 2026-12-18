@@ -8,7 +8,8 @@
 #          (GitHub surumler sayfasindaki ZIP'in cikarilmis hali). Ikili dosyalar bu repoda tutulmaz.
 # Cikti : dist\AdaptiveDPI-<surum>.zip ve dist\AdaptiveDPI-<surum>.sha256.txt
 #
-# Paket yerelde olusturulur; GitHub'a yuklemek ayri ve elle yapilan bir adimdir.
+# Paket yerelde de olusturulabilir; surumler .github/workflows/release.yml ile otomatik yayimlanir
+# (ortak.ps1'de surumu artirip vX.Y.Z etiketi gondermek yeterli).
 
 param(
     [Parameter(Mandatory = $true)][string]$Kaynak,

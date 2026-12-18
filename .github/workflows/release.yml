@@ -1,0 +1,93 @@
+# AdaptiveDPI surumu: vX.Y.Z etiketi gonderilince paketi olusturur ve GitHub surumu yayimlar.
+#
+#   1. ortak.ps1'deki $Global:GdpiSurum ile etiket ayni olmali (v0.4.0 <-> '0.4.0'), yoksa durur
+#   2. Ikili dosyalar (goodbyedpi.exe, WinDivert) bu depoda tutulmaz: resmi GoodbyeDPI surumunden
+#      indirilir ve sabitlenmis SHA256 ile dogrulanir (bizim yamali ikili dagitmiyoruz)
+#   3. paket_olustur.ps1 birim testlerini calistirir; test gecmezse paket olusmaz
+#   4. AdaptiveDPI-<surum>.zip ve .sha256.txt surume yuklenir. Menudeki guncelleme bu iki dosyayi
+#      tam adla arar; adlari degistirmeyin.
+#
+# Kullanim: ortak.ps1'de surumu artirin, commit + push, sonra:
+#   git tag v0.4.0 && git push origin v0.4.0
+
+name: Surum
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      etiket:
+        description: 'Var olan etiket (ornek v0.3.0)'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  GDPI_URL: https://github.com/ValdikSS/GoodbyeDPI/releases/download/0.2.3rc3/goodbyedpi-0.2.3rc3-2.zip
+  GDPI_SHA256: 37f96b32d050dadcc930a639eba68e1ccd57ed5c04a5f77dfca908f01905a4c5
+  GDPI_KLASOR: goodbyedpi-0.2.3rc3-2
+
+jobs:
+  surum:
+    runs-on: windows-latest
+    steps:
+      - name: Etiket
+        id: etiket
+        shell: powershell
+        run: |
+          $e = '${{ github.event.inputs.etiket }}'
+          if (-not $e) { $e = '${{ github.ref_name }}' }
+          if ($e -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Gecersiz etiket: $e (ornek v0.4.0)" }
+          "etiket=$e" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.etiket.outputs.etiket }}
+
+      - name: Surum numarasi etiketle ayni mi
+        shell: powershell
+        run: |
+          $ortak = Get-Content windows\araclar\ortak.ps1 -Raw
+          if ($ortak -notmatch "\`$Global:GdpiSurum\s*=\s*'([^']+)'") { throw 'ortak.ps1 icinde surum yok' }
+          if ("v$($Matches[1])" -ne '${{ steps.etiket.outputs.etiket }}') {
+            throw "ortak.ps1 surumu $($Matches[1]), etiket ${{ steps.etiket.outputs.etiket }}. Once ortak.ps1'deki surumu artirin."
+          }
+
+      - name: Resmi GoodbyeDPI ikililerini indir ve dogrula
+        shell: powershell
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest $env:GDPI_URL -OutFile gdpi.zip -UseBasicParsing
+          $h = (Get-FileHash gdpi.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:GDPI_SHA256) { throw "GoodbyeDPI ZIP ozeti tutmuyor: $h" }
+          Expand-Archive gdpi.zip -DestinationPath gdpi
+
+      - name: Paketi olustur (birim testleri dahil)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File paket_olustur.ps1 -Kaynak "gdpi\$env:GDPI_KLASOR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: GitHub surumunu yayimla
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $e = '${{ steps.etiket.outputs.etiket }}'
+          $s = $e.TrimStart('v')
+          $dosyalar = @("dist\AdaptiveDPI-$s.zip", "dist\AdaptiveDPI-$s.sha256.txt")
+          foreach ($d in $dosyalar) { if (-not (Test-Path $d)) { throw "Eksik: $d" } }
+          $notlar = "Kurulum: ZIP'i indirip acin, AdaptiveDPI.cmd'yi calistirin, menuden 3 (Kalici kur).`n`n" +
+                    "Kurulu surumden guncelleme: menu acilinca otomatik sorulur ya da menuden 11.`n`n" +
+                    "Ikili dosyalar resmi GoodbyeDPI 0.2.3rc3 surumuyle aynidir; ozetler .sha256.txt dosyasinda."
+          $on = @(); if ($e -match '-') { $on = @('--prerelease') }
+          gh release view $e *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $e @dosyalar --clobber
+          } else {
+            gh release create $e @dosyalar --title "AdaptiveDPI $s" --notes $notlar --generate-notes @on
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
