@@ -29,7 +29,7 @@ Bunları deneme yanılmayla bulmak mümkün değil. AdaptiveDPI bunu sizin yerin
 
 1. **Ön kontrol:** İnternet var mı, yoksa ağın giriş sayfası (captive portal) mı açık? Çakışan bir GoodbyeDPI hizmeti kurulu mu?
 2. **Ağı tanıma:** Ağ adı ve ağ geçidinin MAC adresinden bir parmak izi çıkarılır. Bu ağ daha önce görüldüyse kayıtlı ayar önce denenir (birkaç saniye).
-3. **DNS seçimi:** Aday sunuculara (OpenDNS, Yandex; standart dışı portlarda) [`hedefler.txt`](windows/hedefler.txt)'deki tüm adresler sorulur. Yolda yakalanan portlar elenir; sahte, eksik veya özel IP dönen cevaplar reddedilir.
+3. **DNS seçimi:** Aday sunuculara (OpenDNS, Yandex; standart dışı portlarda) [`hedefler.txt`](windows/hedefler.txt)'deki tüm adresler sorulur. Yolda yakalanan portlar elenir; sahte, eksik veya özel IP dönen cevaplar reddedilir. Ağ bu sunucuların hepsini engelliyorsa GoodbyeDPI, DNS yönlendirmesi olmadan Windows'un kendi DNS'iyle denenir (günlükte "YEDEK" olarak belirtilir).
 4. **Ölçüm:** GoodbyeDPI kapalıyken her adrese, farklı DNS sunucularından gelen en fazla 4 IP üzerinden aynı anda TLS bağlantısı kurulur. Hangi adreslerin gerçekten engelli olduğu böyle bulunur.
 5. **Modları puanlama:** Modlar riske göre sırayla denenir (önce TTL'siz, sonra otomatik TTL, en son küçükten büyüğe sabit TTL). Engelli bir adresi açmak puan kazandırır; önceden açık bir adresi bozmak ağır ceza getirir. Hiçbir şeyi bozmadan her şeyi açan ilk mod seçilir.
 6. **Kayıt:** Seçilen ayar bu ağ için saklanır; açılan ve hâlâ engelli kalan adresler gösterilir.

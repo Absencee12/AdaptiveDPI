@@ -239,6 +239,34 @@ function Test-GdpiResolver([string]$Server, [int]$Port, [string[]]$Names) {
 # Kural: Hicbir sunucunun cozemedigi ad hesaba katilmaz (listeden kaynakli sorun).
 #        Bir sunucu, baska bir sunucunun cozebildigi bir adi cozemiyorsa "eksik" sayilir.
 #        Eksigi olmayan ILK sunucu secilir; yoksa en cok adi cozen secilir.
+# Bir adin cozum sonucunu Test-GdpiResolver ile ayni bicime getirir; ozel ve engel sayfasi IP'leri elenir.
+# (saf fonksiyon, test edilir)
+function ConvertTo-GdpiCozumSonucu([string[]]$Ipler, [string]$Hata = '') {
+    $gecerli = @($Ipler | Where-Object { $_ -and (Test-GdpiPublicIPv4 $_) } | Select-Object -Unique)
+    $acik = "$($gecerli.Count) IP"
+    if ($gecerli.Count -eq 0) {
+        if (@($Ipler | Where-Object { $_ }).Count) { $acik = "yalnizca ozel/engel IP'si ($(@($Ipler) -join ', ')) - BOZUK CEVAP" }
+        elseif ($Hata) { $acik = $Hata } else { $acik = 'IP yok' }
+    }
+    $ilk = $null; if ($gecerli.Count) { $ilk = $gecerli[0] }
+    return [pscustomobject]@{ Ok = [bool]$ilk; Ip = $ilk; Ipler = $gecerli; Aciklama = $acik }
+}
+
+# Yedek: hicbir aday DNS sunucusuna ulasilamazsa (ag standart disi DNS portlarini kapatmissa) adlar
+# Windows'un kendi DNS'iyle cozulur. Sonuc Test-GdpiResolver ile ayni bicimdedir.
+function Resolve-GdpiSistemDns([string[]]$Names) {
+    $sonuc = @{}
+    foreach ($n in $Names) {
+        $ipler = @(); $hata = ''
+        try {
+            $ipler = @(Resolve-DnsName -Name $n -Type A -DnsOnly -QuickTimeout -ErrorAction Stop |
+                Where-Object { $_.Type -eq 'A' } | ForEach-Object { $_.IPAddress })
+        } catch { $hata = 'cozulemedi' }
+        $sonuc[$n] = ConvertTo-GdpiCozumSonucu $ipler $hata
+    }
+    return [pscustomobject]@{ Sunucu = 'sistem'; Port = 53; Yakalaniyor = $false; Ulasilamadi = $false; Sonuc = $sonuc }
+}
+
 function Select-GdpiDns($Tablo, [string[]]$Adlar) {
     $cozulebilen = @($Adlar | Where-Object { $ad = $_; @($Tablo | Where-Object { $_.Sonuc.ContainsKey($ad) -and $_.Sonuc[$ad] }).Count -gt 0 })
     $cozulemeyen = @($Adlar | Where-Object { $cozulebilen -notcontains $_ })

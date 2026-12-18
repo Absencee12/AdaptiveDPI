@@ -140,14 +140,31 @@ foreach ($c in $Global:GdpiDnsV4) {
     # zamana gore farkli (yakin/uzak) IP'ler verir; hepsini test etmek kirilgan modlari eler.
 }
 $dnsSecim = Select-GdpiDns $tablo $adlar
-if (-not $dnsSecim.Secilen) { Restore-Eski; Exit-Hata 'Hicbir DNS sunucusuna ulasilamadi. tani.cmd ile ayrintiya bakin.' }
-$v4 = $sonuclar[$dnsSecim.Secilen].Aday
-$dnsCevap = $sonuclar[$dnsSecim.Secilen].Sonuc
-Write-Log "Secilen DNS: $($dnsSecim.Secilen)$(if (-not $dnsSecim.Tam) { ' (eksikleri var)' })" 'Green'
+$v4 = $null
+if ($dnsSecim.Secilen) {
+    $v4 = $sonuclar[$dnsSecim.Secilen].Aday
+    $dnsCevap = $sonuclar[$dnsSecim.Secilen].Sonuc
+    $dnsEtiket = "$($v4.Adres):$($v4.Port)"
+    Write-Log "Secilen DNS: $($dnsSecim.Secilen)$(if (-not $dnsSecim.Tam) { ' (eksikleri var)' })" 'Green'
+} else {
+    # Yedek: ag standart disi DNS portlarini kapatmis. GoodbyeDPI DNS yonlendirmesi olmadan, Windows'un
+    # DNS'iyle calisir (upstream'in alternative/alternative2/alternative6 betikleri gibi).
+    Write-Log 'Hicbir aday DNS sunucusuna ulasilamadi; ag standart disi DNS portlarini engelliyor olabilir.' 'Yellow'
+    Write-Log 'YEDEK: GoodbyeDPI DNS yonlendirmesi OLMADAN, Windows''un DNS ayariyla denenecek.' 'Yellow'
+    $dnsCevap = Resolve-GdpiSistemDns $adlar
+    $cozulen = @($adlar | Where-Object { $dnsCevap.Sonuc[$_].Ok })
+    if ($cozulen.Count -eq 0) { Restore-Eski; Exit-Hata 'Windows DNS''i de hicbir adresi cozemedi. Internet baglantinizi kontrol edin; ayrinti icin tani.cmd.' }
+    $bozuk = @($adlar | Where-Object { -not $dnsCevap.Sonuc[$_].Ok })
+    if ($bozuk.Count) { Write-Log "  Windows DNS: $($cozulen.Count)/$($adlar.Count) (sorunlu: $(($bozuk | ForEach-Object { "$_ [$($dnsCevap.Sonuc[$_].Aciklama)]" }) -join ', '))" 'Yellow' }
+    else { Write-Log "  Windows DNS: $($adlar.Count)/$($adlar.Count)" 'Green' }
+    Write-Log '  Not: Ag DNS duzeyinde de engelliyorsa bu adresler acilmaz. Windows ayarlarindan DNS''i degistirmek (or. 1.1.1.1) yardimci olabilir.' 'Yellow'
+    $dnsSecim = [pscustomobject]@{ Secilen = $null; Tam = ($bozuk.Count -eq 0); Cozulemeyen = $bozuk }
+    $dnsEtiket = 'Windows DNS (yonlendirme yok)'
+}
 if ($dnsSecim.Cozulemeyen.Count) { Write-Log "  Hicbir sunucunun cozemedigi adresler testten cikarildi: $($dnsSecim.Cozulemeyen -join ', ')" 'Yellow' }
 
 $v6 = $null
-if (Test-GdpiHasGlobalIPv6) {
+if ($v4 -and (Test-GdpiHasGlobalIPv6)) {
     foreach ($c in $Global:GdpiDnsV6) {
         $r = Test-GdpiResolver $c.Adres $c.Port $adlar
         if (-not $r.Yakalaniyor -and -not $r.Ulasilamadi -and @($adlar | Where-Object { $dnsSecim.Cozulemeyen -notcontains $_ -and -not ($r.Sonuc.ContainsKey($_) -and $r.Sonuc[$_].Ok) }).Count -eq 0) {
@@ -157,7 +174,8 @@ if (Test-GdpiHasGlobalIPv6) {
     if (-not $v6) { Write-Log 'UYARI: IPv6 var ama saglam IPv6 DNS bulunamadi; IPv6 DNS yonlendirmesi kapali.' 'Yellow' }
 }
 
-$dnsArgs = @('--dns-addr', $v4.Adres, '--dns-port', "$($v4.Port)")
+$dnsArgs = @()
+if ($v4) { $dnsArgs = @('--dns-addr', $v4.Adres, '--dns-port', "$($v4.Port)") }
 if ($v6) { $dnsArgs += @('--dnsv6-addr', $v6.Adres, '--dnsv6-port', "$($v6.Port)") }
 
 # Test edilecek IP'ler: once secilen DNS'in verdikleri, sonra diger sunucularin verdigi FARKLI IP'ler
@@ -302,7 +320,7 @@ if ($hizmetModu) {
         Remove-GdpiWinDivert
     }
     try {
-        $komut = Install-GdpiHizmet $exe (Get-ModArgumanlari $secilen) "$($secilen.Mod) / DNS $($v4.Adres):$($v4.Port)"
+        $komut = Install-GdpiHizmet $exe (Get-ModArgumanlari $secilen) "$($secilen.Mod) / DNS $dnsEtiket"
         Write-Log "Hizmet kuruldu ve baslatildi: $komut" 'Green'
         ipconfig /flushdns | Out-Null
         Start-Sleep -Seconds 1
@@ -317,7 +335,7 @@ if ($hizmetModu) {
         $calismaSekli = 'hizmet'
         Save-GdpiHizmetKaydi ([ordered]@{
             Tarih = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Ag = $(if ($ag) { $ag.Etiket }); AgGecidiMac = $(if ($ag) { $ag.Mac })
-            Mod = $secilen.Mod; DnsV4 = "$($v4.Adres):$($v4.Port)"; Komut = $komut
+            Mod = $secilen.Mod; DnsV4 = $dnsEtiket; Komut = $komut
         })
     } catch {
         Write-Log "Hizmet kurulamadi: $($_.Exception.Message)" 'Red'
@@ -331,7 +349,7 @@ if ($hizmetModu) {
 if ($ag -and $ag.Anahtar) {
     Save-GdpiProfil $ag.Anahtar ([ordered]@{
         Surum = $Global:GdpiProfilSurumu; Tarih = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Ag = $ag.Etiket; AgGecidiMac = $ag.Mac
-        DnsV4 = "$($v4.Adres):$($v4.Port)"; DnsV6 = $(if ($v6) { "[$($v6.Adres)]:$($v6.Port)" } else { $null })
+        DnsV4 = $dnsEtiket; DnsV6 = $(if ($v6) { "[$($v6.Adres)]:$($v6.Port)" } else { $null })
         Mod = $secilen.Mod; Blacklist = $secilen.Blacklist
         Acilan = $secilen.Olcum.Acilan; HalaEngelli = $secilen.Olcum.Kalan
     })
@@ -341,7 +359,7 @@ if ($ag -and $ag.Anahtar) {
 $kapsam = 'yalnizca hedefler.txt''deki siteler'
 if (-not $secilen.Blacklist) { $kapsam = 'tum trafik' }
 Write-Log ''
-Write-Log "TAMAM. GoodbyeDPI calisiyor ($calismaSekli). Mod: $($secilen.Mod)  DNS: $($v4.Adres):$($v4.Port)  Kapsam: $kapsam" 'Green'
+Write-Log "TAMAM. GoodbyeDPI calisiyor ($calismaSekli). Mod: $($secilen.Mod)  DNS: $dnsEtiket  Kapsam: $kapsam" 'Green'
 if ($secilen.Olcum.Acilan.Count) { Write-Log "  Acilan: $($secilen.Olcum.Acilan -join ', ')" 'Green' }
 if ($secilen.Olcum.Kalan.Count) { Write-Log "  Hala engelli: $($secilen.Olcum.Kalan -join ', ')" 'Yellow' }
 if ($secilen.Blacklist) { Write-Log '  Not: Listede olmayan engelli siteler acilmaz. Eklemek icin hedefler.txt''yi duzenleyin (ya da -TumTrafik kullanin).' }
