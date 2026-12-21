@@ -7,8 +7,14 @@ Proje sayfası: https://github.com/Absencee12/AdaptiveDPI
 KULLANIM
 --------
 1. Bu klasörü olduğu gibi bir yere çıkarın.
-2. AdaptiveDPI.cmd dosyasına çift tıklayın (yönetici izni ister).
-3. Menüden seçin:
+2. AdaptiveDPI.cmd dosyasına çift tıklayın (yönetici izni ister). AdaptiveDPI penceresi açılır.
+3. "Kur ve başlat" düğmesine basın. Kurulum C:\AdaptiveDPI klasörüne yapılır, ağınız ölçülür
+   (1-2 dakika); masaüstüne ve Başlat menüsüne AdaptiveDPI kısayolu eklenir. Sonra indirdiğiniz
+   klasörü silebilirsiniz. Pencerede tek düğme vardır: Başlat / Durdur. Açık bırakırsanız her
+   açılışta kendiliğinden başlar. Açılmayan siteler, güncelleme ve diğer ayarlar da pencerededir.
+
+ESKİ MENÜ (yazı tabanlı): pencerede Gelişmiş > "Eski menüyü aç" ya da "AdaptiveDPI.cmd /konsol".
+Menü seçenekleri:
      1  Başlat           Bu oturum için. Pencere kapanınca GoodbyeDPI durur.
      3  Kalıcı kur       C:\AdaptiveDPI klasörüne kopyalar, Windows açılışında otomatik başlar.
                          Kurulumdan sonra indirdiğiniz klasörü silebilirsiniz.

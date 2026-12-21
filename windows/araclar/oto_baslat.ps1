@@ -305,7 +305,7 @@ function Start-Mod([string]$Mod, [bool]$Blacklist) {
     $a = @($Mod.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) + $dnsArgs
     if ($Blacklist) { $a += $blArgs }
     Write-Log "Baslatiliyor: goodbyedpi.exe $($a -join ' ')" 'Cyan'
-    Start-Process -FilePath $exe -ArgumentList $a -WorkingDirectory $exeDizin | Out-Null
+    Start-Process -FilePath $exe -ArgumentList $a -WorkingDirectory $exeDizin -WindowStyle (Get-GdpiPencereStili) | Out-Null
     Start-Sleep -Seconds 2
     if (@(Get-GdpiRunning).Count -eq 0) { return $false }
     ipconfig /flushdns | Out-Null

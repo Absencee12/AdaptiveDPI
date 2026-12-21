@@ -54,14 +54,25 @@ The GoodbyeDPI and WinDivert files are included in the package and are byte-for-
 ## Installation
 
 1. Download `AdaptiveDPI-<version>.zip` from the [latest release](https://github.com/Absencee12/AdaptiveDPI/releases/latest) and extract it to a folder.
-2. Double-click `AdaptiveDPI.cmd` (it asks for administrator permission).
-3. Choose **1** to start for this session, or **3** to install permanently. After a permanent install you can delete the downloaded folder.
+2. Double-click `AdaptiveDPI.cmd` (it asks for administrator permission). The AdaptiveDPI window opens.
+3. Press **Kur ve başlat** (install and start). AdaptiveDPI is installed to `C:\AdaptiveDPI`, measures your network and picks the best setting (1-2 minutes), and adds a shortcut to the desktop and the Start menu. You can then delete the downloaded folder.
 
-New versions install from the menu: when it opens, it asks if a new version is out (or use **11**).
+## The app window
 
-## Usage
+There is no black console window; the shortcut opens the app window directly:
 
-`AdaptiveDPI.cmd` does everything from a single menu:
+- **Big status:** On (green), Off, Tuning or Waiting for internet, with the network you are on and whether a setting is saved for it.
+- **One button:** Start / Stop. Left on, it starts by itself at every boot and re-tunes when the network changes; after Stop it stays off until you start it.
+- **A site won't open:** type the address and it tells you the block type; if it can be bypassed, one click adds it to the list and re-tunes.
+- When a **new version** is out, an "Update" banner appears at the top (downloaded, verified, installed; your settings are kept).
+- **Advanced:** re-tune from scratch, scope (which sites), site list, network report, log, update setting, the old menu, and uninstall.
+- During long tasks it says in plain words what it is doing; the technical output is under "İşlem ayrıntıları" (details).
+
+The interface is in Turkish.
+
+## Old text menu
+
+**Gelişmiş > Eski menüyü aç** in the window, or `AdaptiveDPI.cmd /konsol` from a command line, does the same things from a numbered menu. New versions also install from this menu: when it opens, it asks if a new version is out (or use **11**).
 
 | Option | What it does |
 |---|---|
@@ -137,7 +148,7 @@ You can see which domains a site uses in your browser under **F12 → Network**.
 ## Status and roadmap
 
 - [x] **Auto-tuning:** block diagnosis, mode scoring, network profiles, blacklist
-- [x] **User-friendly interface:** single-menu `AdaptiveDPI.cmd`, install as a service, ready-made package on GitHub
+- [x] **User-friendly interface:** app window without a console (plus the old text menu), install as a service, ready-made package on GitHub
 - [x] **Self-maintenance:** watcher (re-tuning on network change, login page protection, hourly health check), detection of known problems (Kaspersky, other DPI tools, deleted files)
 - [x] **Site check:** says what kind of block a site has, and adds it to the list and re-tunes (menu **10**)
 - [x] **Updates:** verified updates from the menu, automatic releases with GitHub Actions

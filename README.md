@@ -54,14 +54,23 @@ GoodbyeDPI ve WinDivert dosyaları pakete dahildir; resmi [GoodbyeDPI 0.2.3rc3](
 ## Kurulum
 
 1. [Son sürümün sayfasından](https://github.com/Absencee12/AdaptiveDPI/releases/latest) `AdaptiveDPI-<sürüm>.zip` dosyasını indirip bir klasöre çıkarın.
-2. `AdaptiveDPI.cmd` dosyasına çift tıklayın (yönetici izni ister).
-3. Menüden **1** ile bu oturum için başlatın ya da **3** ile kalıcı olarak kurun. Kalıcı kurulumdan sonra indirdiğiniz klasörü silebilirsiniz.
+2. `AdaptiveDPI.cmd` dosyasına çift tıklayın (yönetici izni ister). AdaptiveDPI penceresi açılır.
+3. **Kur ve başlat** düğmesine basın. AdaptiveDPI `C:\AdaptiveDPI` klasörüne kurulur, bulunduğunuz ağı ölçüp en iyi ayarı seçer (1-2 dakika) ve masaüstüne ile Başlat menüsüne bir kısayol ekler. Sonra indirdiğiniz klasörü silebilirsiniz.
 
-Yeni sürümler menüden kurulur: menü açılınca yeni sürüm varsa sorar (ya da **11**).
+## Uygulama penceresi
 
-## Kullanım
+Siyah komut ekranı yoktur; kısayol doğrudan pencereyi açar:
 
-`AdaptiveDPI.cmd` her şeyi tek bir menüden yapar:
+- **Büyük durum yazısı:** Açık (yeşil), Kapalı, Ayarlanıyor ya da İnternet bekleniyor; altında bağlı olduğunuz ağ ve bu ağ için kayıtlı ayar olup olmadığı.
+- **Tek düğme:** Başlat / Durdur. Açık bıraktığınızda bilgisayar her açılışta kendiliğinden başlar ve ağ değişince kendini yeniden ayarlar; Durdur derseniz siz başlatana kadar kapalı kalır.
+- **Bir site açılmıyor:** adresi yazın, engel türünü söyler; atlatılabiliyorsa tek tıkla listeye ekleyip yeniden ayarlar.
+- **Yeni sürüm** çıkınca pencerenin üstünde "Güncelle" bandı görünür (indirilir, doğrulanır, kurulur; ayarlarınız korunur).
+- **Gelişmiş:** baştan ayarlama, kapsam (hangi siteler), site listesi, ağ raporu, günlük, güncelleme ayarı, eski menü ve kaldırma.
+- Uzun işlemler sırasında ne yapıldığı sade cümlelerle gösterilir; teknik çıktı "İşlem ayrıntıları"ndadır.
+
+## Eski menü (yazı tabanlı)
+
+Pencerede **Gelişmiş > Eski menüyü aç** ya da komut satırından `AdaptiveDPI.cmd /konsol` aynı işleri numaralı bir menüden yapar. Yeni sürümler bu menüden de kurulur: menü açılınca yeni sürüm varsa sorar (ya da **11**).
 
 | Seçenek | Ne yapar |
 |---|---|
@@ -137,7 +146,7 @@ Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Networ
 ## Durum ve yol haritası
 
 - [x] **Otomatik ayar:** engel teşhisi, mod puanlama, ağ profili, blacklist
-- [x] **Kullanıcı dostu arayüz:** tek menülü `AdaptiveDPI.cmd`, hizmet olarak kurulum, GitHub'da hazır paket
+- [x] **Kullanıcı dostu arayüz:** konsolsuz uygulama penceresi (ve eski yazı tabanlı menü), hizmet olarak kurulum, GitHub'da hazır paket
 - [x] **Kendi kendine bakım:** bekçi (ağ değişince yeniden ayar, giriş sayfası koruması, saatlik sağlık kontrolü), bilinen sorunların (Kaspersky, başka DPI araçları, silinmiş dosyalar) tespiti
 - [x] **Site kontrolü:** açılmayan bir sitenin engel türünü söyleme ve listeye ekleyip yeniden ayarlama (menü **10**)
 - [x] **Güncelleme:** menüden doğrulanmış güncelleme, GitHub Actions ile otomatik sürüm yayımlama

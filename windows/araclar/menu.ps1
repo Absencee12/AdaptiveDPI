@@ -102,14 +102,7 @@ function Show-Durum {
 }
 
 # --- İşlemler -----------------------------------------------------------------
-function Stop-Hepsi {
-    $h = Get-GdpiHizmet
-    if ($h.Var -and $h.Durum -ne 'Stopped') { Stop-GdpiHizmet }
-    foreach ($p in @(Get-GdpiRunning)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } }
-    for ($i = 0; $i -lt 20 -and @(Get-GdpiRunning).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
-    ipconfig /flushdns | Out-Null
-    return (@(Get-GdpiRunning).Count -eq 0)
-}
+function Stop-Hepsi { return (Stop-GdpiHepsi) }
 
 function Invoke-Durdur {
     if (Test-GdpiKilitMesgul) { Write-Renkli 'Şu an bir ayarlama çalışıyor (bekçi ya da başka bir pencere). Biraz bekleyip tekrar deneyin.' 'Yellow'; return }
@@ -169,16 +162,7 @@ function Invoke-Kaldir([switch]$Sessiz) {
         Write-Renkli 'GoodbyeDPI hizmeti, bekçi, WinDivert sürücü kaydı ve Başlat menüsü kısayolu kaldırılacak.'
         if (-not (Read-Onay 'Devam edilsin mi?')) { return }
     }
-    # Bekçi önce: kaldırma sırasında hizmeti yeniden başlatmasın
-    Remove-GdpiBekci
-    foreach ($y in (Get-GdpiBekciDurumYolu), (Get-GdpiDurdurmaIsaretiYolu)) { if (Test-Path $y) { Remove-Item $y -Force } }
-    [void](Stop-Hepsi)
-    try { Remove-GdpiHizmet; Write-Renkli 'Hizmet kaldırıldı (ya da zaten yoktu).' 'Green' } catch { Write-Renkli $_.Exception.Message 'Red' }
-    Remove-GdpiWinDivert
-    Write-Renkli 'WinDivert sürücü kaydı kaldırıldı.' 'Green'
-    $k = Get-GdpiHizmetKaydiYolu; if (Test-Path $k) { Remove-Item $k -Force }
-    $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\AdaptiveDPI.lnk'
-    if (Test-Path $lnk) { Remove-Item $lnk -Force }
+    foreach ($s in (Uninstall-GdpiKurulum)) { Write-Renkli $s 'Green' }
     if ($Sessiz) { return }
 
     $hedef = $Global:GdpiKurulumDizini

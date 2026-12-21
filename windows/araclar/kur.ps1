@@ -94,15 +94,11 @@ if (-not $tamam) { exit 1 }
 Write-Satir "Dosyalar hazir: $Hedef (surum $($Global:GdpiSurum), $($degisen.Count) dosya degisti)" 'Green'
 if ($listeKorundu) { Write-Satir "Not: $listeHedef sizin duzenlemelerinizi iceriyor; KORUNDU (yeni surumun varsayilan listesi uygulanmadi)." 'Yellow' }
 
-try {
-    $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\AdaptiveDPI.lnk'
-    $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    $sc.TargetPath = Join-Path $Hedef 'AdaptiveDPI.cmd'
-    $sc.WorkingDirectory = $Hedef
-    $sc.Description = 'AdaptiveDPI'
-    $sc.Save()
-    Write-Satir 'Baslat menusu kisayolu: AdaptiveDPI' 'Green'
-} catch { Write-Satir "Baslat menusu kisayolu olusturulamadi: $($_.Exception.Message)" 'Yellow' }
+# Baslat menusu ve masaustu kisayollari: uygulama penceresini konsolsuz, yonetici olarak acar
+foreach ($l in $Global:GdpiKisayollar) {
+    try { New-GdpiKisayol $l $Hedef; Write-Satir "Kisayol: $l" 'Green' }
+    catch { Write-Satir "Kisayol olusturulamadi ($l): $($_.Exception.Message)" 'Yellow' }
+}
 
 # Bekci, hizmetten ONCE: hizmet boylece "elle baslat" olarak kurulur ve acilista bekciyi bekler.
 try {
