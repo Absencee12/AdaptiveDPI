@@ -68,6 +68,17 @@ function Get-ArayuzSiteSonucu([string[]]$Satirlar, [int]$Kod) {
     }
     $renk = switch ($Kod) { 0 { '#FF16A34A' } 10 { '#FFD97706' } default { '#FFDC2626' } }
     if (-not $baslik) { $baslik = 'Kontrol tamamlanamadı'; $aciklama = 'Ayrıntılar için "İşlem ayrıntıları"na bakın.' }
+    # site_kontrol'ün ASCII çıktısı yerine pencerede Türkçe karakterli, menüye atıf yapmayan metin
+    $ceviri = @(
+        @('^ACILIYOR', 'Site açılıyor', 'Site şu an erişilebilir. Tarayıcıda açılmıyorsa sayfayı Ctrl+F5 ile yenileyin.'),
+        @('^Sunucu acik', 'Site açık, ama adresi bulunamıyor (DNS engeli)', 'Tarayıcı siteyi bulamayabilir. AdaptiveDPI açıksa Gelişmiş > "Bu ağ için baştan ayarla"yı deneyin; kapalıysa Başlat''a basın.'),
+        @('^SNI ENGELI', 'Engelli, ama açılabilir', 'Site adını gören bir filtre bağlantıyı kesiyor; AdaptiveDPI bu tür engeli aşabilir. Aşağıdaki düğmeyle siteyi listeye ekleyip yeniden ayarlayın.'),
+        @('^Belirsiz', 'Engel türü anlaşılamadı', 'Siteyi listeye ekleyip yeniden ayarlamak denenebilir.'),
+        @('^ARAYA GIRME', 'Ağ bu siteye araya giriyor', 'Ağ sahte bir sertifika veriyor (kurum/okul filtresi ya da antivirüs). AdaptiveDPI bunu açamaz.'),
+        @('^IP ENGELI', 'Siteye hiç ulaşılamıyor', 'Site kapalı olabilir ya da adresi tamamen engelli. AdaptiveDPI bunu açamaz (VPN gerekir).'),
+        @('^Alan adi bulunamadi', 'Böyle bir site bulunamadı', 'Adresi doğru yazdığınızdan emin olun; site artık olmayabilir.')
+    )
+    foreach ($c in $ceviri) { if ($baslik -match $c[0]) { $baslik = $c[1]; $aciklama = $c[2]; break } }
     return [pscustomobject]@{ Baslik = $baslik; Aciklama = $aciklama; Renk = $renk; Eklenebilir = ($Kod -eq 10) }
 }
 

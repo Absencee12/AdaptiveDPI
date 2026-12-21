@@ -304,9 +304,9 @@ Assert-Esit 'Ayarlaniyor|' ((Get-ArayuzDurumu (New-AB @{ KilitMesgul = $true; Hi
 Assert-Esit 'Portal|baslat' ((Get-ArayuzDurumu (New-AB @{ PortalBekliyor = $true })) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'giris sayfasi bekleniyor'
 Assert-Esit 'Kapali' (Get-ArayuzDurumu (New-AB @{ PortalBekliyor = $true; KullaniciDurdurdu = $true })).Kod 'kullanici durdurduysa portal degil Kapali'
 $ss = Get-ArayuzSiteSonucu @('Kontrol ediliyor: x.com ...', '', 'SONUC: SNI ENGELI (atlatilabilir)', '  Site adini goren bir filtre.') 10
-Assert-Esit 'SNI ENGELI (atlatilabilir)|Site adini goren bir filtre.|True' "$($ss.Baslik)|$($ss.Aciklama)|$($ss.Eklenebilir)" 'site sonucu ayristirilir'
+Assert-Esit 'Engelli|True|True' "$($ss.Baslik.Substring(0, 7))|$([bool]$ss.Aciklama)|$($ss.Eklenebilir)" 'site sonucu ayristirilir ve Turkcelesir'
 $ss2 = Get-ArayuzSiteSonucu @('SONUC: SNI ENGELI', '  a', 'Tekrar deneniyor: x', 'SONUC: ACILIYOR', '  Site artik aciliyor.') 0
-Assert-Esit 'ACILIYOR|False' "$($ss2.Baslik)|$($ss2.Eklenebilir)" 'ekleme sonrasi son sonuc kullanilir'
+Assert-Esit 'Site a|False' "$($ss2.Baslik.Substring(0, 6))|$($ss2.Eklenebilir)" 'ekleme sonrasi son sonuc kullanilir'
 Assert-Esit $false ([string]::IsNullOrEmpty((Get-ArayuzSiteSonucu @() 1).Baslik)) 'ciktisiz hata: yine bir baslik'
 Assert-Esit $true ([bool](Get-ArayuzAsamaMetni ([pscustomobject]@{ Asama = 'deneme'; Ayrinti = 'x' }) 3)) 'asama metni var'
 
