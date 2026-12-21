@@ -273,6 +273,22 @@ Assert-Esit $true (Test-GdpiGuncellemeSorulsun $true ([pscustomobject]@{ Surum =
 Assert-Esit $false (Test-GdpiGuncellemeSorulsun $true ([pscustomobject]@{ Surum = 'v0.3.0'; Yeni = $false }) '') 'guncel: sorulmaz'
 Assert-Esit $false (Test-GdpiGuncellemeSorulsun $true $null '') 'surum bilgisi yok: sorulmaz'
 
+Write-Host 'Hizli ayarlama yardimcilari'
+Assert-Esit $true (Test-GdpiHepsiAcik @{ a = 'ACIK'; b = 'ACIK'; c = 'DNS_YOK' }) 'hepsi acik (DNS_YOK sayilmaz)'
+Assert-Esit $false (Test-GdpiHepsiAcik @{ a = 'ACIK'; b = 'ZAMAN_ASIMI' }) 'biri kapali'
+Assert-Esit $false (Test-GdpiHepsiAcik @{}) 'bos olcum: hepsi acik sayilmaz'
+$tah = ConvertTo-GdpiTahminiOnce @{ a = 'ACIK'; b = 'ACIK'; c = 'DNS_YOK' } @('b', 'z')
+Assert-Esit 'ACIK|ZAMAN_ASIMI|DNS_YOK' "$($tah['a'])|$($tah['b'])|$($tah['c'])" 'tahmini once: kayitli engelliler engelli'
+$tm = Measure-GdpiMod $tah @{ a = 'ACIK'; b = 'ACIK'; c = 'DNS_YOK' }
+Assert-Esit 'True|b|0' "$($tm.Tam)|$($tm.Acilan -join ',')|$($tm.Bozulan.Count)" 'tahminle olcum: Tam, acilan kayittan'
+$tum = @{ a = 'ACIK'; b = 'ACIK' }
+foreach ($gercek in @(@{ a = 'ACIK'; b = 'ACIK' }, @{ a = 'ZAMAN_ASIMI'; b = 'SIFIRLANDI' }, @{ a = 'ACIK'; b = 'ZAMAN_ASIMI' })) {
+    Assert-Esit $true (Measure-GdpiMod $gercek $tum).Tam 'hepsi acikken sonuc kapaliyken olcumden bagimsiz Tam'
+}
+$par = Invoke-GdpiResolverlerParalel @(@{ Adres = '192.0.2.1'; Port = 53 }, @{ Adres = '192.0.2.2'; Port = 5353 }) @('example.com')
+Assert-Esit '2|53|5353' "$($par.Count)|$($par[0].Port)|$($par[1].Port)" 'paralel DNS: sira ve sayi korunur'
+Assert-Esit 'True|True' "$(($par[0].Ulasilamadi -or $par[0].Yakalaniyor))|$(($par[1].Ulasilamadi -or $par[1].Yakalaniyor))" 'paralel DNS: sahte sunucu cozum vermez'
+
 Write-Host 'Get-GdpiIlerlemeAsamasi'
 function Get-AsamaKodu([string]$s) { $a = Get-GdpiIlerlemeAsamasi $s; if ($a) { return "$($a.Asama)|$($a.Ayrinti)" } return '' }
 Assert-Esit 'internet|' (Get-AsamaKodu '[13:45:36] Internet baglantisi kontrol ediliyor...') 'internet testi'

@@ -180,8 +180,11 @@ function Restore-Eski {
 # --- 2. DNS secimi ----------------------------------------------------------
 Write-Log 'DNS sunuculari deneniyor...'
 $tablo = @(); $sonuclar = @{}
-foreach ($c in $Global:GdpiDnsV4) {
-    $r = Test-GdpiResolver $c.Adres $c.Port $adlar
+# Sunucular ayni anda sorgulanir (sonuclar sirali sorguyla ayni, sure en yavas sunucu kadar)
+$dnsSonuclari = Invoke-GdpiResolverlerParalel $Global:GdpiDnsV4 $adlar
+for ($di = 0; $di -lt @($Global:GdpiDnsV4).Count; $di++) {
+    $c = @($Global:GdpiDnsV4)[$di]
+    $r = $dnsSonuclari[$di]
     $etiket = "$($c.Ad) $($c.Adres):$($c.Port)"
     $ok = @{}
     if ($r.Yakalaniyor) { Write-Log "  $etiket -> bu port yolda yakalaniyor, elendi" 'Yellow' }
@@ -276,14 +279,6 @@ function Format-Durumlar($d) {
     }
 }
 
-# --- 3. GoodbyeDPI kapaliyken olcum -----------------------------------------
-$baslik = 'GoodbyeDPI kapaliyken adresler olculuyor'
-if ($DryRun -and @(Get-GdpiRunning).Count) { $baslik = 'Mevcut durum olculuyor (GoodbyeDPI ACIK)' }
-Write-Log "$baslik..."
-$once = Invoke-GdpiAdresTesti $adIpler
-Format-Durumlar $once
-$engelli = @($once.Keys | Where-Object { $once[$_] -ne 'ACIK' -and $once[$_] -ne 'DNS_YOK' })
-
 # Blacklist dosyasi: exe klasorune duz ad ile yazilir (bosluklu / Turkce karakterli yol sorunlarini onler)
 $blDosyaAdi = 'gdpi_blacklist.txt'
 # (Otomatik kapsamda listeye dusulebilecegi icin her zaman yazilir.)
@@ -292,15 +287,8 @@ if (-not $DryRun) { [IO.File]::WriteAllText((Join-Path $exeDizin $blDosyaAdi), (
 
 $modlar = @($Global:GdpiModlar)
 if ($profil -and $profil.Mod) { $modlar = @($profil.Mod) + @($modlar | Where-Object { $_ -ne $profil.Mod }) }
+$ilkBl = Get-GdpiIlkKapsam $kapsamTercihi
 
-if ($DryRun) {
-    $ilkBl = Get-GdpiIlkKapsam $kapsamTercihi
-    if ($null -ne $profilKapsami) { $ilkBl = $profilKapsami }
-    Write-Log "DRY RUN - denenecek ilk komut: goodbyedpi.exe $($modlar[0]) $($dnsArgs -join ' ') $(if ($ilkBl) { $blArgs -join ' ' })" 'Cyan'
-    exit 0
-}
-
-# --- 4. Modlari dene --------------------------------------------------------
 function Start-Mod([string]$Mod, [bool]$Blacklist) {
     $a = @($Mod.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) + $dnsArgs
     if ($Blacklist) { $a += $blArgs }
@@ -316,14 +304,61 @@ function Test-Mod([string]$Mod, [bool]$Blacklist) {
         Write-Log '  goodbyedpi.exe hemen kapandi (WinDivert/antivirus veya blacklist dosyasi okunamadi?)' 'Red'
         return $null
     }
-    $sonra = Invoke-GdpiAdresTesti $adIpler
-    $o = Measure-GdpiMod $once $sonra $kontrolAdlari $ornekAdlari
-    Format-Durumlar $sonra
+    return (Measure-Deneme $Mod $Blacklist (Invoke-GdpiAdresTesti $adIpler))
+}
+function Measure-Deneme([string]$Mod, [bool]$Blacklist, $Sonra) {
+    $o = Measure-GdpiMod $once $Sonra $kontrolAdlari $ornekAdlari
+    Format-Durumlar $Sonra
     Write-Log "  acilan: $($o.Acilan.Count)  bozulan: $($o.Bozulan.Count)  hala engelli: $($o.Kalan.Count)  puan: $($o.Puan)"
     if ($o.Bozulan.Count) { Write-Log "  BOZULAN: $($o.Bozulan -join ', ')" 'Red' }
-    return [pscustomobject]@{ Mod = $Mod; Blacklist = $Blacklist; Olcum = $o; Sonra = $sonra }
+    return [pscustomobject]@{ Mod = $Mod; Blacklist = $Blacklist; Olcum = $o; Sonra = $Sonra }
 }
 
+# --- 3. Kayitli ayar: once dogrudan dene --------------------------------------
+# Kayitli mod hedeflerin HEPSINI aciyorsa sonuc, kapaliyken olcum ne cikarsa ciksin "Tam"dir (hicbir sey
+# bozulmamis, hicbiri engelli kalmamis): kapaliyken olcum (engelli siteler zaman asimi beklettigi icin
+# en yavas adim) atlanir, engelli adresler profilden alinir. Degilse GoodbyeDPI durdurulur, kapaliyken
+# olcum yapilir ve bu deneme o olcumle eskisi gibi degerlendirilir (yalnizca olcum sirasi degisir).
+$once = $null
+$profilDenemesi = $null
+$pBl = $ilkBl; if ($null -ne $profilKapsami) { $pBl = $profilKapsami }
+if (-not $DryRun -and $profil -and $profil.Mod) {
+    Write-Log 'Kayitli ayar dogrudan deneniyor...'
+    if (Start-Mod $profil.Mod $pBl) {
+        $ps = Invoke-GdpiAdresTesti $adIpler
+        $profilDenemesi = [pscustomobject]@{ Basladi = $true; Sonra = $ps }
+        if (Test-GdpiHepsiAcik $ps) {
+            $kayitliEngelli = @()
+            foreach ($a in 'Acilan', 'HalaEngelli') { if ($profil.PSObject.Properties.Name -contains $a) { $kayitliEngelli += @($profil.$a | Where-Object { $_ }) } }
+            $once = ConvertTo-GdpiTahminiOnce $ps $kayitliEngelli
+            Write-Log '  Kayitli ayar tum adresleri acti; GoodbyeDPI kapaliyken olcum gerekmedi (engelli adresler kayittan).' 'Green'
+        } else {
+            Write-Log '  Kayitli ayar bazi adresleri acmadi; GoodbyeDPI kapaliyken olcum yapilip sonuc ona gore degerlendirilecek.' 'Yellow'
+            Stop-Gdpi
+            ipconfig /flushdns | Out-Null
+        }
+    } else {
+        Write-Log '  goodbyedpi.exe hemen kapandi (WinDivert/antivirus veya blacklist dosyasi okunamadi?)' 'Red'
+        $profilDenemesi = [pscustomobject]@{ Basladi = $false; Sonra = $null }
+    }
+}
+
+# --- 4. GoodbyeDPI kapaliyken olcum -------------------------------------------
+if ($null -eq $once) {
+    $baslik = 'GoodbyeDPI kapaliyken adresler olculuyor'
+    if ($DryRun -and @(Get-GdpiRunning).Count) { $baslik = 'Mevcut durum olculuyor (GoodbyeDPI ACIK)' }
+    Write-Log "$baslik..."
+    $once = Invoke-GdpiAdresTesti $adIpler
+    Format-Durumlar $once
+}
+$engelli = @($once.Keys | Where-Object { $once[$_] -ne 'ACIK' -and $once[$_] -ne 'DNS_YOK' })
+
+if ($DryRun) {
+    Write-Log "DRY RUN - denenecek ilk komut: goodbyedpi.exe $($modlar[0]) $($dnsArgs -join ' ') $(if ($pBl) { $blArgs -join ' ' })" 'Cyan'
+    exit 0
+}
+
+# --- 5. Modlari dene --------------------------------------------------------
 if ($engelli.Count -eq 0) {
     Write-Log 'Bu agda listedeki adreslerin hicbiri engelli degil. GoodbyeDPI yine de DNS korumasi icin ilk modla baslatiliyor.' 'Green'
 }
@@ -340,12 +375,19 @@ function Invoke-Deneme([string]$Mod, [bool]$Bl, [bool]$KabulYeterli = $false) {
     Stop-Gdpi
     return $null
 }
-$ilkBl = Get-GdpiIlkKapsam $kapsamTercihi
-# 0) Kayitli profilin modu ve (gecerliyse) kapsami
-if ($profil -and $profil.Mod) {
-    $pBl = $ilkBl; if ($null -ne $profilKapsami) { $pBl = $profilKapsami }
-    # Kayitli ayar zorunlu siteleri aciyorsa yeterli (hizli baslangic); ornek siteler icin aramaya girilmez
-    $secilen = Invoke-Deneme $profil.Mod $pBl $true
+# 0) Kayitli profilin modu ve (gecerliyse) kapsami: yukarida denendi, burada degerlendirilir.
+# Kayitli ayar zorunlu siteleri aciyorsa yeterli (hizli baslangic); ornek siteler icin aramaya girilmez.
+# (Kabul edilip o sirada durdurulmussa asagida "secilen mod calismiyorsa" adiminda yeniden baslatilir.)
+if ($profilDenemesi) {
+    if ($profilDenemesi.Basladi) {
+        $d = Measure-Deneme $profil.Mod $pBl $profilDenemesi.Sonra
+        $denenen["$($profil.Mod)|$pBl"] = $d.Olcum
+        $denemeler += $d
+        if ($d.Olcum.Tam -or $d.Olcum.Yeterli) { $secilen = $d }
+        elseif (@(Get-GdpiRunning).Count) { Stop-Gdpi }
+    } else {
+        $denenen["$($profil.Mod)|$pBl"] = $null
+    }
 }
 # 1) Tum modlar tercih edilen ilk kapsamla (Otomatik/Tum: tum siteler)
 if (-not $secilen) {
