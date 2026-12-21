@@ -61,7 +61,7 @@ $Global:GdpiEngelIPleri = @('195.175.254.2')
 $Global:GdpiVeriDizini = Join-Path $env:ProgramData 'AdaptiveDPI'
 $Global:GdpiProfilSurumu = 1
 
-$Global:GdpiSurum = '0.3.0'
+$Global:GdpiSurum = '0.4.0'
 
 # Kalici kurulum. Hizmet adi bilerek upstream ile ayni ("GoodbyeDPI"): iki hizmet ayni anda
 # kurulamaz, upstream'in service_remove.cmd'si ve REVERT.md rehberi AdaptiveDPI'i da kaldirir.
