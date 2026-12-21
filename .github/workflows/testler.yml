@@ -35,8 +35,8 @@ jobs:
             if ($e.Count) { Write-Host "$($f.Name): $($e[0].Message)"; $hata++ }
             $b = [IO.File]::ReadAllBytes($f.FullName)
             $bom = $b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF
-            if ($f.Name -eq 'menu.ps1') {
-              if (-not $bom) { Write-Host 'menu.ps1 UTF-8 BOM ile kaydedilmeli (PowerShell 5.1 Turkce karakterleri bozar)'; $hata++ }
+            if (@('menu.ps1', 'arayuz.ps1') -contains $f.Name) {
+              if (-not $bom) { Write-Host "$($f.Name) UTF-8 BOM ile kaydedilmeli (PowerShell 5.1 Turkce karakterleri bozar)"; $hata++ }
             } elseif (@($b | Where-Object { $_ -gt 127 }).Count) {
               Write-Host "$($f.Name): yalnizca ASCII olmali"; $hata++
             }

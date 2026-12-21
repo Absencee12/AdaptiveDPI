@@ -273,8 +273,55 @@ Assert-Esit $true (Test-GdpiGuncellemeSorulsun $true ([pscustomobject]@{ Surum =
 Assert-Esit $false (Test-GdpiGuncellemeSorulsun $true ([pscustomobject]@{ Surum = 'v0.3.0'; Yeni = $false }) '') 'guncel: sorulmaz'
 Assert-Esit $false (Test-GdpiGuncellemeSorulsun $true $null '') 'surum bilgisi yok: sorulmaz'
 
+Write-Host 'Get-GdpiIlerlemeAsamasi'
+function Get-AsamaKodu([string]$s) { $a = Get-GdpiIlerlemeAsamasi $s; if ($a) { return "$($a.Asama)|$($a.Ayrinti)" } return '' }
+Assert-Esit 'internet|' (Get-AsamaKodu '[13:45:36] Internet baglantisi kontrol ediliyor...') 'internet testi'
+Assert-Esit 'ag|Kampus WiFi' (Get-AsamaKodu '[13:45:38] Ag: Kampus WiFi (ag gecidi 00-11-22-33-44-55, anahtar 88)') 'ag adi'
+Assert-Esit 'dns|' (Get-AsamaKodu '[13:45:39] DNS sunuculari deneniyor...') 'dns'
+Assert-Esit 'olcum|' (Get-AsamaKodu '[13:46:01] GoodbyeDPI kapaliyken adresler olculuyor...') 'olcum'
+Assert-Esit 'deneme|-5 --set-ttl 3 -q' (Get-AsamaKodu '[13:46:15] Baslatiliyor: goodbyedpi.exe -5 --set-ttl 3 -q --dns-addr 208.67.222.222 --dns-port 5353') 'mod denemesi (DNS argumanlari atilir)'
+Assert-Esit 'deneme|-9' (Get-AsamaKodu 'Baslatiliyor: goodbyedpi.exe -9') 'DNS argumansiz deneme'
+Assert-Esit 'hizmet|' (Get-AsamaKodu '[13:46:37] Hizmet kuruldu ve baslatildi: "C:\x\goodbyedpi.exe" -5') 'hizmet'
+Assert-Esit 'tamam' ((Get-AsamaKodu '[13:46:39] TAMAM. GoodbyeDPI calisiyor (hizmet).') -replace '\|.*$', '') 'tamam'
+Assert-Esit 'portal' ((Get-AsamaKodu '[13:45:21] HATA: Internet testi basarisiz. Agin giris sayfasi (captive portal) varsa') -replace '\|.*$', '') 'giris sayfasi hatasi'
+Assert-Esit 'hata|Hicbir mod calismadi' (Get-AsamaKodu 'HATA: Hicbir mod calismadi') 'genel hata'
+Assert-Esit '' (Get-AsamaKodu '[13:46:15]     Discord: 6/6 acik') 'ilgisiz satir'
+Assert-Esit '' (Get-AsamaKodu '') 'bos satir'
+
+Write-Host 'Arayuz: durum ve site sonucu'
+. (Join-Path $PSScriptRoot 'arayuz.ps1') -YalnizFonksiyonlar
+function New-AB([hashtable]$H) {
+    $v = @{ Kurulu = $true; HizmetVar = $true; HizmetBizim = $true; HizmetCalisiyor = $false; PencereSayisi = 0; KilitMesgul = $false; KullaniciDurdurdu = $false; PortalBekliyor = $false }
+    foreach ($k in $H.Keys) { $v[$k] = $H[$k] }
+    return [pscustomobject]$v
+}
+Assert-Esit 'Acik|durdur' ((Get-ArayuzDurumu (New-AB @{ HizmetCalisiyor = $true })) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'hizmet calisiyor: Acik, Durdur'
+Assert-Esit 'Kapali|baslat' ((Get-ArayuzDurumu (New-AB @{})) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'kurulu, kapali: Baslat'
+Assert-Esit 'Kurulmamis|kur' ((Get-ArayuzDurumu (New-AB @{ Kurulu = $false; HizmetVar = $false; HizmetBizim = $false })) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'kurulu degil: Kur'
+Assert-Esit 'Acik|durdur' ((Get-ArayuzDurumu (New-AB @{ Kurulu = $false; HizmetVar = $false; HizmetBizim = $false; PencereSayisi = 1 })) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'kurulmadan calisiyor: Acik'
+Assert-Esit 'Cakisma|degistir' ((Get-ArayuzDurumu (New-AB @{ HizmetBizim = $false })) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'baska GoodbyeDPI: degistir'
+Assert-Esit 'Ayarlaniyor|' ((Get-ArayuzDurumu (New-AB @{ KilitMesgul = $true; HizmetCalisiyor = $true })) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'bekci ayarliyor: dugme yok'
+Assert-Esit 'Portal|baslat' ((Get-ArayuzDurumu (New-AB @{ PortalBekliyor = $true })) | ForEach-Object { "$($_.Kod)|$($_.Eylem)" }) 'giris sayfasi bekleniyor'
+Assert-Esit 'Kapali' (Get-ArayuzDurumu (New-AB @{ PortalBekliyor = $true; KullaniciDurdurdu = $true })).Kod 'kullanici durdurduysa portal degil Kapali'
+$ss = Get-ArayuzSiteSonucu @('Kontrol ediliyor: x.com ...', '', 'SONUC: SNI ENGELI (atlatilabilir)', '  Site adini goren bir filtre.') 10
+Assert-Esit 'SNI ENGELI (atlatilabilir)|Site adini goren bir filtre.|True' "$($ss.Baslik)|$($ss.Aciklama)|$($ss.Eklenebilir)" 'site sonucu ayristirilir'
+$ss2 = Get-ArayuzSiteSonucu @('SONUC: SNI ENGELI', '  a', 'Tekrar deneniyor: x', 'SONUC: ACILIYOR', '  Site artik aciliyor.') 0
+Assert-Esit 'ACILIYOR|False' "$($ss2.Baslik)|$($ss2.Eklenebilir)" 'ekleme sonrasi son sonuc kullanilir'
+Assert-Esit $false ([string]::IsNullOrEmpty((Get-ArayuzSiteSonucu @() 1).Baslik)) 'ciktisiz hata: yine bir baslik'
+Assert-Esit $true ([bool](Get-ArayuzAsamaMetni ([pscustomobject]@{ Asama = 'deneme'; Ayrinti = 'x' }) 3)) 'asama metni var'
+
+Write-Host 'New-GdpiKisayol'
+$lnkTest = Join-Path $env:TEMP "gdpi_test_$(Get-Random).lnk"
+New-GdpiKisayol $lnkTest 'C:\AdaptiveDPI'
+$lb = [IO.File]::ReadAllBytes($lnkTest)
+Assert-Esit 0x20 ($lb[0x15] -band 0x20) 'yonetici olarak calistir isareti'
+$ls = (New-Object -ComObject WScript.Shell).CreateShortcut($lnkTest)
+Assert-Esit $true ($ls.TargetPath -like '*\powershell.exe') 'hedef powershell'
+Assert-Esit $true ($ls.Arguments -like '*-WindowStyle Hidden*C:\AdaptiveDPI\araclar\arayuz.ps1*') 'arguman: gizli pencere + arayuz.ps1'
+Remove-Item $lnkTest
+
 Write-Host 'Betiklerdeki Gdpi komutlari tanimli'
-foreach ($b in 'kur.ps1', 'guncelle.ps1', 'site_kontrol.ps1', 'bekci.ps1', 'oto_baslat.ps1', 'menu.ps1') {
+foreach ($b in 'kur.ps1', 'guncelle.ps1', 'site_kontrol.ps1', 'bekci.ps1', 'oto_baslat.ps1', 'menu.ps1', 'arayuz.ps1') {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $b), [ref]$null, [ref]$null)
     $adlar = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -match '-Gdpi' } | Select-Object -Unique)
     $yerel = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })

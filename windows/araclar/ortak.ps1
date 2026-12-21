@@ -846,14 +846,18 @@ function Get-GdpiCommandLines {
         Where-Object { $_.CommandLine } | ForEach-Object { $_.CommandLine })
 }
 
+
+# Uygulama penceresinden (arayuz.ps1) calistirilan islemler GDPI_GIZLI=1 ile baslar: o zaman
+# goodbyedpi.exe'nin konsol penceresi gosterilmez (bilgisayara yabanci kullanicilari korkutmasin).
+function Get-GdpiPencereStili { if ($env:GDPI_GIZLI -eq '1') { return 'Hidden' } return 'Normal' }
 # Bir komut satirini yeniden baslatir: "C:\...\goodbyedpi.exe" -5 ...
 function Start-GdpiCommandLine([string]$CommandLine) {
     $m = [regex]::Match($CommandLine, '^\s*"([^"]+)"\s*(.*)$')
     if (-not $m.Success) { $m = [regex]::Match($CommandLine, '^\s*(\S+)\s*(.*)$') }
     if (-not $m.Success) { return $false }
     $file = $m.Groups[1].Value; $rest = $m.Groups[2].Value
-    if ($rest) { Start-Process -FilePath $file -ArgumentList $rest -WorkingDirectory (Split-Path $file) | Out-Null }
-    else { Start-Process -FilePath $file -WorkingDirectory (Split-Path $file) | Out-Null }
+    if ($rest) { Start-Process -FilePath $file -ArgumentList $rest -WorkingDirectory (Split-Path $file) -WindowStyle (Get-GdpiPencereStili) | Out-Null }
+    else { Start-Process -FilePath $file -WorkingDirectory (Split-Path $file) -WindowStyle (Get-GdpiPencereStili) | Out-Null }
     return $true
 }
 
@@ -1171,4 +1175,89 @@ function Get-GdpiBilinenSorunlar {
         }
     }
     return @($s)
+}
+
+# ---------------------------------------------------------------------------
+# UYGULAMA PENCERESI VE MENU ICIN ORTAK ISLEMLER
+# ---------------------------------------------------------------------------
+
+# Kisayollar: Baslat menusu ve (tum kullanicilarin) masaustu. Uygulama penceresini konsol
+# gostermeden, yonetici olarak acar.
+$Global:GdpiKisayollar = @(
+    (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\AdaptiveDPI.lnk'),
+    (Join-Path $env:PUBLIC 'Desktop\AdaptiveDPI.lnk')
+)
+$Global:GdpiKisayolSimgesiDll = "$env:SystemRoot\System32\imageres.dll"
+$Global:GdpiKisayolSimgesiNo = 20   # ekran + dunya simgesi
+$Global:GdpiKisayolSimgesi = "$($Global:GdpiKisayolSimgesiDll),$($Global:GdpiKisayolSimgesiNo)"
+
+# powershell.exe ile pencereyi acan komut satiri argumanlari (kisayol ve yeniden baslatma icin)
+function Get-GdpiArayuzArgumanlari([string]$Kok) {
+    return "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$(Join-Path $Kok 'araclar\arayuz.ps1')`""
+}
+
+function New-GdpiKisayol([string]$Yol, [string]$Kok) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $Yol) | Out-Null
+    $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($Yol)
+    $sc.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $sc.Arguments = Get-GdpiArayuzArgumanlari $Kok
+    $sc.WorkingDirectory = $Kok
+    $sc.Description = 'AdaptiveDPI'
+    $sc.IconLocation = $Global:GdpiKisayolSimgesi
+    $sc.WindowStyle = 7   # simge durumunda: konsol bir an bile gorunmesin
+    $sc.Save()
+    # "Yonetici olarak calistir" isareti (ShellLinkHeader LinkFlags, 0x15. bayt, RunAsUser 0x20):
+    # UAC dogrudan sorulur, arada komut penceresi acilmaz.
+    $b = [IO.File]::ReadAllBytes($Yol)
+    $b[0x15] = $b[0x15] -bor 0x20
+    [IO.File]::WriteAllBytes($Yol, $b)
+}
+
+# Calisan tum GoodbyeDPI'i durdurur (hizmet + pencere kopyalari). Donus: hepsi durdu mu.
+function Stop-GdpiHepsi {
+    $h = Get-GdpiHizmet
+    if ($h.Var -and $h.Durum -ne 'Stopped') { Stop-GdpiHizmet }
+    foreach ($p in @(Get-GdpiRunning)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } }
+    for ($i = 0; $i -lt 20 -and @(Get-GdpiRunning).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
+    ipconfig /flushdns | Out-Null
+    return (@(Get-GdpiRunning).Count -eq 0)
+}
+
+# Hizmeti, bekciyi, WinDivert kaydini ve kisayollari kaldirir (kurulum klasorune dokunmaz).
+# Donus: yapilanlarin kisa aciklamalari.
+function Uninstall-GdpiKurulum {
+    $sonuc = @()
+    # Bekci once: kaldirma sirasinda hizmeti yeniden baslatmasin
+    Remove-GdpiBekci
+    foreach ($y in (Get-GdpiBekciDurumYolu), (Get-GdpiDurdurmaIsaretiYolu)) { if (Test-Path $y) { Remove-Item $y -Force } }
+    [void](Stop-GdpiHepsi)
+    try { Remove-GdpiHizmet; $sonuc += 'Hizmet kaldirildi.' } catch { $sonuc += "Hizmet kaldirilamadi: $($_.Exception.Message)" }
+    Remove-GdpiWinDivert
+    $sonuc += 'WinDivert surucu kaydi kaldirildi.'
+    $k = Get-GdpiHizmetKaydiYolu; if (Test-Path $k) { Remove-Item $k -Force }
+    foreach ($l in $Global:GdpiKisayollar) { if (Test-Path $l) { Remove-Item $l -Force } }
+    $sonuc += 'Kisayollar kaldirildi.'
+    return , $sonuc
+}
+
+# oto_baslat ciktisindaki bir satirin hangi asamaya ait oldugu (saf). Pencere bunu kullaniciya
+# anlasilir bir cumleyle gosterir. Donus: @{ Asama; Ayrinti } ya da $null (ilgisiz satir).
+#   Asama: internet | ag | profil | dns | olcum | deneme | hizmet | tamam | hata | portal
+function Get-GdpiIlerlemeAsamasi([string]$Satir) {
+    $s = ($Satir -replace '^\s*\[\d\d:\d\d:\d\d\]\s*', '').Trim()
+    if (-not $s) { return $null }
+    $r = { param($A, $D) [pscustomobject]@{ Asama = $A; Ayrinti = $D } }
+    if ($s -match '^HATA: (.*)$') {
+        if ($Matches[1] -match 'giris sayfasi|captive portal|Internet testi') { return (& $r 'portal' $Matches[1]) }
+        return (& $r 'hata' $Matches[1])
+    }
+    if ($s -match '^TAMAM\.') { return (& $r 'tamam' $s) }
+    if ($s -match '^Internet baglantisi kontrol') { return (& $r 'internet' $null) }
+    if ($s -match '^Ag: (.+?) \(ag gecidi') { return (& $r 'ag' $Matches[1]) }
+    if ($s -match '^Bu ag icin kayitli profil var') { return (& $r 'profil' $null) }
+    if ($s -match '^DNS sunuculari deneniyor') { return (& $r 'dns' $null) }
+    if ($s -match 'kapaliyken adresler olculuyor') { return (& $r 'olcum' $null) }
+    if ($s -match '^Baslatiliyor: goodbyedpi\.exe (.+?)( --dns-addr.*)?$') { return (& $r 'deneme' $Matches[1]) }
+    if ($s -match '^Hizmet kuruldu|^Hizmet calisirken') { return (& $r 'hizmet' $null) }
+    return $null
 }
