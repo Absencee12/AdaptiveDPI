@@ -638,7 +638,7 @@ $w.Add_ContentRendered({
 
 $w.Add_Closing({
         param($s, $e)
-        if ($Script:Gorev -and -not $Script:YenidenAcilacak) {
+        if (($Script:Gorev -or ($Script:U.Ilerleme.Visibility -eq 'Visible' -and $Script:ArkaPlan.Count)) -and -not $Script:YenidenAcilacak) {
             if (-not (Read-Onay 'Bir işlem sürüyor. Pencere kapansa da işlem arka planda tamamlanır. Kapatılsın mı?')) { $e.Cancel = $true }
         }
     })
