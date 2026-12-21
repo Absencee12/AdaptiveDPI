@@ -309,6 +309,39 @@ function Test-GdpiResolver([string]$Server, [int]$Port, [string[]]$Names) {
     return [pscustomobject]@{ Sunucu = $Server; Port = $Port; Yakalaniyor = $false; Ulasilamadi = $false; Sonuc = $sonuc }
 }
 
+# Birden fazla DNS sunucusunu AYNI ANDA dener (her sunucu ayri runspace'te). Sonuclar Test-GdpiResolver
+# ile birebir aynidir ve $Adaylar sirasiyla doner; yalnizca toplam sure en yavas sunucu kadar olur.
+# $Adaylar: @( @{ Adres; Port; ... } )
+function Invoke-GdpiResolverlerParalel($Adaylar, [string[]]$Names) {
+    $Adaylar = @($Adaylar)
+    if ($Adaylar.Count -eq 0) { return , @() }
+    $iss = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+    foreach ($f in 'Test-GdpiResolver', 'Test-GdpiPortYakalaniyor', 'Invoke-GdpiDnsProbe', 'New-GdpiDnsQuery', 'Skip-GdpiDnsName',
+        'Test-GdpiPublicIPv4', 'Test-GdpiProbeOk', 'Format-GdpiProbe') {
+        $iss.Commands.Add((New-Object Management.Automation.Runspaces.SessionStateFunctionEntry($f, (Get-Command $f -CommandType Function).Definition)))
+    }
+    $iss.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry('GdpiEngelIPleri', @($Global:GdpiEngelIPleri), '')))
+    $iss.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry('GdpiYakalamaOnbellek', @{}, '')))
+    $havuz = [runspacefactory]::CreateRunspacePool(1, $Adaylar.Count, $iss, $Host)
+    $havuz.Open()
+    try {
+        $isler = foreach ($c in $Adaylar) {
+            $ps = [powershell]::Create(); $ps.RunspacePool = $havuz
+            [void]$ps.AddScript('param($S, $P, $N) Test-GdpiResolver $S $P $N').AddArgument($c.Adres).AddArgument([int]$c.Port).AddArgument([string[]]$Names)
+            [pscustomobject]@{ Ps = $ps; Is = $ps.BeginInvoke() }
+        }
+        $sonuc = foreach ($i in @($isler)) {
+            $r = $null
+            try { $r = @($i.Ps.EndInvoke($i.Is)) | Select-Object -Last 1 } catch { }
+            $i.Ps.Dispose()
+            # Runspace hata verdiyse (beklenmez) sunucu "ulasilamadi" sayilir
+            if ($null -eq $r) { $r = [pscustomobject]@{ Sunucu = ''; Port = 0; Yakalaniyor = $false; Ulasilamadi = $true; Sonuc = @{} } }
+            $r
+        }
+        return , @($sonuc)
+    } finally { $havuz.Close(); $havuz.Dispose() }
+}
+
 # Goreli DNS secimi (saf fonksiyon; test edilebilir).
 # $Tablo: sira korunmus liste, her eleman @{ Aday; Sonuc = @{ ad = $true/$false } } (ulasilamayanlarda Sonuc bos)
 # Kural: Hicbir sunucunun cozemedigi ad hesaba katilmaz (listeden kaynakli sorun).
@@ -495,6 +528,27 @@ function Get-GdpiEngelTuru([string]$Ad, [string]$Ip, [string]$Durum) {
 
 # $Once / $Sonra: hashtable Ad -> Durum.  $KontrolAdlari: bozulmamasi gereken adlar.
 # $OrnekAdlari: [Ornek] grubundaki siteler. Acilmalari tercih edilir (Tam) ama sart degildir (Yeterli).
+# Olcumdeki tum adresler acik mi (DNS_YOK sayilmaz)? (saf fonksiyon, test edilir)
+function Test-GdpiHepsiAcik($Durumlar) {
+    if ($null -eq $Durumlar -or $Durumlar.Count -eq 0) { return $false }
+    foreach ($k in $Durumlar.Keys) { if ($Durumlar[$k] -ne 'ACIK' -and $Durumlar[$k] -ne 'DNS_YOK') { return $false } }
+    return $true
+}
+
+# Kayitli ayar tum adresleri actiginda "GoodbyeDPI kapaliyken" olcumu yerine kullanilan tahmin: profilde
+# engelli kaydedilen adresler engelli, digerleri acik sayilir. Secimi degistirmez (tum adresler acikken sonuc
+# her durumda Tam'dir); yalnizca raporlanan "acilan" listesi ve hizmet dogrulamasi icin kullanilir.
+# (saf fonksiyon, test edilir)
+function ConvertTo-GdpiTahminiOnce($Sonra, [string[]]$Engelliler = @()) {
+    $o = @{}
+    foreach ($k in $Sonra.Keys) {
+        if ($Sonra[$k] -eq 'DNS_YOK') { $o[$k] = 'DNS_YOK' }
+        elseif ($Engelliler -contains $k) { $o[$k] = 'ZAMAN_ASIMI' }
+        else { $o[$k] = 'ACIK' }
+    }
+    return $o
+}
+
 function Measure-GdpiMod($Once, $Sonra, [string[]]$KontrolAdlari = @(), [string[]]$OrnekAdlari = @()) {
     $acilan = @(); $bozulan = @(); $kalan = @()
     foreach ($ad in $Once.Keys) {
