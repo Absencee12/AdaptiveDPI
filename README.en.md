@@ -10,6 +10,8 @@
 
 AdaptiveDPI is a layer on top of [GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey). It doesn't ask you to guess which script, mode or DNS server will work. It **measures** them on your network, picks the setting that unblocks sites without breaking anything, and remembers it for next time.
 
+For Android phones: **[AdaptiveDPI Android](https://github.com/Absencee12/AdaptiveDPI-Android/blob/main/README.en.md)**
+
 It is designed especially for **shared networks** such as dorms, campuses, cafés and workplaces. The program's menus and messages are in Turkish.
 
 ---
@@ -143,7 +145,7 @@ You can see which domains a site uses in your browser under **F12 → Network**.
 - **Tests are at the TLS connection level.** Check the result in the actual app too (Discord, a game client, etc.).
 - It has been tried on a limited number of networks so far; there's no guarantee it works on every network.
 - Some addresses show a rare delay on their first DNS query; the cause is being investigated.
-- macOS support comes from upstream; AdaptiveDPI's auto-tuning layer is Windows only.
+- macOS support comes from upstream; AdaptiveDPI's auto-tuning layer in this repository is Windows only.
 
 ## Status and roadmap
 

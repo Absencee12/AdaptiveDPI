@@ -10,6 +10,8 @@
 
 AdaptiveDPI, [GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey)'in üzerine kurulu bir katmandır. Hangi betiğin, hangi modun, hangi DNS'in işe yarayacağını tahmin etmenizi istemez: bunları bulunduğunuz ağda **ölçer**, engelleri açan ve hiçbir şeyi bozmayan ayarı seçer, bir sonraki sefere hatırlar.
 
+Android telefonlar için: **[AdaptiveDPI Android](https://github.com/Absencee12/AdaptiveDPI-Android)**
+
 Özellikle yurt, kampüs, kafe ve iş yeri gibi **toplu ağlar** düşünülerek tasarlanmıştır.
 
 ---
@@ -141,7 +143,7 @@ Bir sitenin hangi alan adlarını kullandığını tarayıcıda **F12 → Networ
 - **Testler TLS bağlantısı seviyesindedir.** Sonucu asıl uygulamada (Discord, oyun istemcisi vb.) da kontrol edin.
 - Şimdiye kadar sınırlı sayıda ağda denendi; her ağda çalışacağının garantisi yoktur.
 - Bazı adreslerin ilk DNS sorgusunda seyrek görülen bir gecikme var; kaynağı araştırılıyor.
-- macOS desteği upstream'den gelir; AdaptiveDPI'ın otomatik ayar katmanı yalnızca Windows içindir.
+- macOS desteği upstream'den gelir; AdaptiveDPI'ın bu depodaki otomatik ayar katmanı yalnızca Windows içindir.
 
 ## Durum ve yol haritası
 
