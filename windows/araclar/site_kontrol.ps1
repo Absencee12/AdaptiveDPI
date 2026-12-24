@@ -21,7 +21,7 @@ param([Parameter(Mandatory = $true)][string]$Site, [switch]$Ekle)
 function Write-Satir([string]$s, [string]$Renk = 'Gray') { Write-Host $s -ForegroundColor $Renk }
 
 $ad = ConvertTo-GdpiAlanAdi $Site
-if (-not $ad) { Write-Satir "Gecersiz site adresi: '$Site'. Ornek: www.site.com" 'Red'; exit 1 }
+if (-not $ad) { Write-Satir 'Gecersiz site adresi.' 'Red'; exit 1 }
 
 $hedefYolu = Join-Path (Get-GdpiRoot) 'hedefler.txt'
 $gdpiAcik = (@(Get-GdpiRunning).Count -gt 0) -or ((Get-GdpiHizmet).Durum -eq 'Running')
@@ -35,7 +35,9 @@ function Test-Site {
     if ($ipler.Count) {
         $r = Invoke-GdpiAdresTesti @{ $ad = $ipler } 4
         $durum = $r[$ad]
-        $tur = Get-GdpiEngelTuru $ad $ipler[0] $durum
+        $sorunlu = @($Global:GdpiSonIpDetay[$ad] | Where-Object { $_ -notlike '*=ACIK' } | Select-Object -First 1)
+        $ip = if ($sorunlu.Count) { $sorunlu[0].Split('=')[0] } else { $ipler[0] }
+        $tur = Get-GdpiEngelTuru $ad $ip $durum
     }
     return [pscustomobject]@{ Sis = $sis; Doh = $doh; Ipler = $ipler; Durum = $durum; Tur = $tur }
 }
@@ -61,20 +63,32 @@ if (-not $Ekle -or $k.Kod -ne 10) { exit $k.Kod }
 
 # --- Ekle: hedefler.txt'ye yaz, yeniden ayarla, tekrar dene -----------------
 if (-not (Test-GdpiAdmin)) { Write-Satir 'Eklemek icin yonetici gerekir (menuden calistirin).' 'Red'; exit 1 }
-$eski = [IO.File]::ReadAllText($hedefYolu)
-$yeni = Add-GdpiHedefSatirlari $eski 'Eklenen' (Get-GdpiSiteSatirlari $ad)
-if ($yeni -ne $eski) {
-    [IO.File]::WriteAllText($hedefYolu, $yeni, (New-Object Text.UTF8Encoding($false)))
-    Write-Satir "hedefler.txt'ye eklendi ([Eklenen] grubu): $((Get-GdpiSiteSatirlari $ad) -join ', ')" 'Green'
-} else {
-    Write-Satir 'Site zaten listede; yalnizca yeniden ayarlanacak.' 'DarkGray'
-}
-try { [void](Read-GdpiHedefler $hedefYolu) } catch { [IO.File]::WriteAllText($hedefYolu, $eski, (New-Object Text.UTF8Encoding($false))); Write-Satir "Liste bozuldu, geri alindi: $($_.Exception.Message)" 'Red'; exit 1 }
+if (Test-GdpiKullaniciDurdurdu) { Write-Satir 'Once Baslat secin.' 'Yellow'; exit 3 }
+$kilit = Enter-GdpiKilit
+if (-not $kilit) { Write-Satir 'Baska bir islem suruyor.' 'Yellow'; exit 3 }
+try {
+    if (Test-GdpiKullaniciDurdurdu) { Write-Satir 'Once Baslat secin.' 'Yellow'; exit 3 }
+    $oncekiDosya = Get-GdpiDosyaDurumu @($hedefYolu)
+    $eski = [IO.File]::ReadAllText($hedefYolu)
+    $yeni = Add-GdpiHedefSatirlari $eski 'Eklenen' (Get-GdpiSiteSatirlari $ad)
+    if ($yeni -ne $eski) {
+        Set-GdpiDosya $hedefYolu ([Text.Encoding]::UTF8.GetBytes($yeni))
+        Write-Satir "hedefler.txt'ye eklendi ([Eklenen] grubu): $((Get-GdpiSiteSatirlari $ad) -join ', ')" 'Green'
+    } else {
+        Write-Satir 'Site zaten listede; yalnizca yeniden ayarlanacak.' 'DarkGray'
+    }
+    try { [void](Read-GdpiHedefler $hedefYolu) } catch {
+        Restore-GdpiDosyaDurumu $oncekiDosya
+        Write-Satir "Liste gecersiz, geri alindi: $($_.Exception.Message)" 'Red'
+        exit 1
+    }
 
-Write-Host ''
-Write-Satir 'Bu ag icin yeniden ayarlaniyor (bu siteyi de acan mod aranacak)...' 'Cyan'
-# Kayitli ayar yeni siteyi acmiyorsa arama surer; aciyorsa hemen biter.
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'oto_baslat.ps1') -Yeniden
+    Write-Host ''
+    Write-Satir 'Bu ag icin yeniden ayarlaniyor (bu siteyi de acan mod aranacak)...' 'Cyan'
+    # Kayitli ayar yeni siteyi acmiyorsa arama surer; aciyorsa hemen biter.
+    & (Join-Path $PSScriptRoot 'oto_baslat.ps1') -Yeniden
+    if ($LASTEXITCODE -ne 0) { Write-Satir 'Yeniden ayarlama basarisiz.' 'Red'; exit 1 }
+} finally { $kilit.ReleaseMutex(); $kilit.Dispose() }
 $gdpiAcik = (@(Get-GdpiRunning).Count -gt 0) -or ((Get-GdpiHizmet).Durum -eq 'Running')
 
 Write-Host ''
@@ -82,6 +96,6 @@ Write-Satir "Tekrar deneniyor: $ad ..." 'Cyan'
 $t2 = Test-Site
 $k2 = Get-GdpiSiteKarari $t2 $gdpiAcik
 Write-Satir "SONUC: $($k2.Ad)" $k2.Renk
-if ($k2.Kod -eq 0) { Write-Satir '  Site artik aciliyor.' 'Green' }
+if ($k2.Kod -eq 0) { Write-Satir "  $($k2.Aciklama)" $k2.Renk }
 else { Write-Satir '  Hicbir ayar bu siteyi acamadi. Diger siteler etkilenmez; site listede kalir ve sonraki ayarlamalarda yine denenir.' 'Yellow' }
 exit $k2.Kod

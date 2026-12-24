@@ -25,7 +25,7 @@ function Invoke-Betik([string]$Ad, [string[]]$Argumanlar = @()) {
     $calisma = Get-CalismaKoku
     if ($calisma -ne $kok) { Write-Renkli "Kalıcı kurulumdaki kopya kullanılıyor: $calisma" 'DarkGray' }
     $yol = Join-Path $calisma "araclar\$Ad"
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $yol @Argumanlar
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $yol @Argumanlar | ForEach-Object { Write-Host $_ }
     $kod = $LASTEXITCODE
     if ($kod -ne 0 -and $kod -lt 10) {   # 10+ : site_kontrol sonuc kodlari, hata degil
         Write-Host ''
@@ -78,8 +78,11 @@ function Show-Durum {
     } else { Write-Renkli '  Ağ      : bağlantı yok' 'Yellow' }
 
     if ($h.Var -and $h.Bizim) {
-        if (Test-GdpiKullaniciDurdurdu) { Write-Renkli '  Bekçi   : bekliyor - siz durdurdunuz; 1, 2 veya 3 seçene kadar başlatmaz' 'Yellow' }
-        elseif (Test-GdpiBekciKurulu) {
+        $gorevDurumu = Get-GdpiBekciGorevDurumu
+        if (Test-GdpiKullaniciDurdurdu) { Write-Renkli '  Bekçi   : bekliyor - siz durdurdunuz; 1 ile başlatana kadar kapalı kalır' 'Yellow' }
+        elseif ($gorevDurumu -eq 'Bilinmiyor') { Write-Renkli '  Bekçi   : görev durumu doğrulanamadı.' 'Yellow' }
+        elseif ($gorevDurumu -eq 'DevreDisi') { Write-Renkli '  Bekçi   : devre dışı. Otomatik başlatma kapalı.' 'Yellow' }
+        elseif ($gorevDurumu -eq 'Etkin') {
             $bd = Read-GdpiBekciDurum
             $ek = ''
             if ($bd.PortalIcinDurduruldu) { $ek = ' - internet yok, giriş sayfasında oturum açmanız bekleniyor' }
@@ -90,7 +93,7 @@ function Show-Durum {
 
     if (Get-GdpiGuncellemeIzni) {
         $g = Get-GdpiSonSurum -YalnizOnbellek
-        if ($g -and $g.Yeni) { Write-Renkli "  GÜNCELLEME: AdaptiveDPI $($g.Surum) çıktı (sizdeki $($Global:GdpiSurum)). Güncellemek için 11." 'Cyan' }
+        if ($g -and $g.Dogrulandi -and $g.Yeni) { Write-Renkli "  GÜNCELLEME: AdaptiveDPI $($g.Surum) çıktı (sizdeki $($Global:GdpiSurum)). Güncellemek için 11." 'Cyan' }
     }
 
     $calisma = Get-CalismaKoku
@@ -102,18 +105,11 @@ function Show-Durum {
 }
 
 # --- İşlemler -----------------------------------------------------------------
-function Stop-Hepsi { return (Stop-GdpiHepsi) }
-
 function Invoke-Durdur {
-    if (Test-GdpiKilitMesgul) { Write-Renkli 'Şu an bir ayarlama çalışıyor (bekçi ya da başka bir pencere). Biraz bekleyip tekrar deneyin.' 'Yellow'; return }
-    # Önce işaret: bekçi bu arada çalışırsa yeniden başlatmasın
-    Set-GdpiKullaniciDurdurdu $true
-    if (Stop-Hepsi) { Write-Renkli 'GoodbyeDPI durduruldu.' 'Green' } else { Write-Renkli 'Bazı goodbyedpi.exe kopyaları durdurulamadı.' 'Red' }
-    $h = Get-GdpiHizmet
-    if ($h.Var) {
-        if (Test-GdpiBekciKurulu) { Write-Renkli 'Bekçi, siz 1, 2 veya 3 seçene kadar GoodbyeDPI''ı yeniden başlatmayacak (Windows yeniden başlasa bile).' }
-        else { Write-Renkli 'Not: Kalıcı hizmet bir sonraki Windows açılışında yine başlar. Tamamen kaldırmak için 5''i seçin.' }
-    }
+    try {
+        [void](Stop-GdpiKullanici)
+        Write-Renkli 'GoodbyeDPI durduruldu. Başlat seçeneğini kullanana kadar kapalı kalır.' 'Green'
+    } catch { Write-Renkli "Durdurulamadı: $($_.Exception.Message)" 'Red' }
 }
 
 function Invoke-KaliciKur {
@@ -121,21 +117,15 @@ function Invoke-KaliciKur {
     if ($h.Var -and -not $h.Bizim) {
         Write-Renkli 'Başka bir GoodbyeDPI hizmeti kurulu (örneğin upstream service_install betiği). İkisi birlikte çalışamaz.' 'Yellow'
         if (-not (Read-Onay 'Eski hizmet kaldırılsın mı?')) { return }
-        Invoke-Kaldir -Sessiz
+        if (-not (Invoke-Kaldir -Sessiz -DigerHizmet)) { return }
     }
 
     $hedef = $Global:GdpiKurulumDizini
-    if ($kok.TrimEnd('\') -ieq $hedef.TrimEnd('\')) {
-        Install-Bekci $hedef
-        [void](Invoke-Betik 'oto_baslat.ps1' @('-Hizmet'))
-        return
-    }
 
     Write-Renkli "AdaptiveDPI şu klasöre kopyalanıp Windows hizmeti olarak kurulacak: $hedef"
-    Write-Renkli 'Bu klasörden (indirdiğiniz yerden) hizmet kurulmaz; çünkü taşınabilir, silinebilir veya OneDrive ile senkronize olabilir.' 'DarkGray'
-    Write-Renkli 'Bir bekçi görevi de kurulur: ağ değişince bu ağ için yeniden ayarlar; giriş sayfalı ağlarda (KYK/GSB yurtları,' 'DarkGray'
-    Write-Renkli 'kafe, otel) internet yoksa GoodbyeDPI''ı durdurur ve oturum açtıktan sonra yeniden başlatır.' 'DarkGray'
-    if ((Test-Path $hedef) -and -not (Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)) -and @(Get-ChildItem $hedef -Force).Count) {
+    if ($h.Bizim) { Write-Renkli 'Mevcut ağ ayarları, durdurma tercihi ve devre dışı bırakılmış bekçi görevi korunur.' 'DarkGray' }
+    else { Write-Renkli 'Bekçi görevi etkin olduğunda uygulama ağ değişikliklerini izler ve oturum açılmasını bekler.' 'DarkGray' }
+    if ($kok -ine $hedef -and (Test-Path $hedef) -and -not (Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)) -and @(Get-ChildItem $hedef -Force).Count) {
         Write-Renkli "HATA: $hedef zaten var ve AdaptiveDPI'a ait değil. Klasörü boşaltın veya başka bir adla değiştirin." 'Red'
         return
     }
@@ -143,34 +133,35 @@ function Invoke-KaliciKur {
 
     Write-Host ''
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kok 'araclar\kur.ps1') -Hedef $hedef
-    if ($LASTEXITCODE -ne 0) { Write-Renkli "Kurulum tamamlanamadı (kod $LASTEXITCODE). Ayrıntı: $(Join-Path $hedef 'oto_baslat.log')" 'Red'; return }
+    if ($LASTEXITCODE -ne 0) { Write-Renkli (Get-GdpiIslemHatasi $LASTEXITCODE) 'Red'; return }
     Write-Host ''
     Write-Renkli "Bundan sonra menüyü Başlat menüsündeki AdaptiveDPI kısayolundan ya da $hedef\AdaptiveDPI.cmd ile açın." 'Cyan'
-    Write-Renkli 'İndirdiğiniz klasörü artık silebilirsiniz.' 'Cyan'
+    if ($kok -ine $hedef) { Write-Renkli 'İndirdiğiniz klasörü artık silebilirsiniz.' 'Cyan' }
 }
 
-function Install-Bekci([string]$Hedef) {
-    # Hizmetten ÖNCE kurulur: hizmet böylece "elle başlat" olarak oluşturulur ve açılışta bekçiyi bekler.
-    try {
-        Install-GdpiBekci (Join-Path $Hedef 'araclar\bekci.ps1')
-        Write-Renkli 'Bekçi kuruldu: ağ değişince otomatik ayar, giriş sayfası koruması, saatlik sağlık kontrolü.' 'Green'
-    } catch { Write-Renkli "Bekçi kurulamadı: $($_.Exception.Message). Hizmet bekçisiz (açılışta kendisi başlayarak) kurulacak." 'Yellow' }
-}
-
-function Invoke-Kaldir([switch]$Sessiz) {
+function Invoke-Kaldir([switch]$Sessiz, [switch]$DigerHizmet) {
     if (-not $Sessiz) {
-        Write-Renkli 'GoodbyeDPI hizmeti, bekçi, WinDivert sürücü kaydı ve Başlat menüsü kısayolu kaldırılacak.'
+        $DigerHizmet = (Get-GdpiHizmet).Var -and -not (Get-GdpiHizmet).Bizim
+        if ($DigerHizmet) { Write-Renkli 'Başka bir uygulamanın GoodbyeDPI hizmeti kaldırılacak.' 'Yellow' }
+        else { Write-Renkli 'GoodbyeDPI hizmeti, bekçi, bu kuruluma ait sürücü kaydı ve kısayollar kaldırılacak.' }
         if (-not (Read-Onay 'Devam edilsin mi?')) { return }
     }
-    foreach ($s in (Uninstall-GdpiKurulum)) { Write-Renkli $s 'Green' }
-    if ($Sessiz) { return }
+    try {
+        foreach ($s in (Uninstall-GdpiKurulum -DigerHizmet:$DigerHizmet)) { Write-Renkli $s 'Green' }
+    } catch {
+        Write-Renkli "Kaldırma tamamlanamadı: $($_.Exception.Message)" 'Red'
+        if ($Sessiz) { return $false }
+        return
+    }
+    if ($Sessiz) { return $true }
+    if ($DigerHizmet) { return }
 
     $hedef = $Global:GdpiKurulumDizini
     if (Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)) {
         if ($kok.TrimEnd('\') -ieq $hedef.TrimEnd('\')) {
             Write-Renkli "Kurulum klasörü ($hedef) şu an kullanımda; menüyü kapattıktan sonra elle silebilirsiniz." 'Yellow'
         } elseif (Read-Onay "Kurulum klasörü ($hedef) de silinsin mi?") {
-            try { Remove-Item $hedef -Recurse -Force -ErrorAction Stop; Write-Renkli 'Kurulum klasörü silindi.' 'Green' }
+            try { Remove-GdpiKurulumKlasoru $hedef; Write-Renkli 'Kurulum klasörü silindi.' 'Green' }
             catch { Write-Renkli "Silinemedi: $($_.Exception.Message)" 'Red' }
         }
     }
@@ -189,8 +180,8 @@ $kapsamAdlari = @{ Otomatik = 'Tüm siteler (sorun olursa yalnızca liste)'; Tum
 
 function Invoke-SiteKontrol {
     Write-Renkli 'Açılmayan sitenin adresini yazın (örnek: www.site.com ya da https://site.com/sayfa).'
-    $site = (Read-Host 'Site').Trim()
-    if (-not $site) { return }
+    $site = ConvertTo-GdpiAlanAdi (Read-Host 'Site')
+    if (-not $site) { Write-Renkli 'Geçerli bir site adresi yazın.' 'Yellow'; return }
     Write-Host ''
     $kod = Invoke-Betik 'site_kontrol.ps1' @('-Site', $site)
     if ($kod -eq 10) {
@@ -211,15 +202,17 @@ function Install-Guncelleme($G) {
         return
     }
     Write-Host ''
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kok 'araclar\guncelle.ps1') -Hedef $kurulu
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kurulu 'araclar\guncelle.ps1') -Hedef $kurulu
     $kod = $LASTEXITCODE
     if ($kod -eq 0) {
         Write-Host ''
         Write-Renkli 'Menü yeni sürümle yeniden açılıyor...' 'Cyan'
         Start-Sleep -Seconds 2
-        Start-Process -FilePath (Join-Path $kurulu 'AdaptiveDPI.cmd') -WorkingDirectory $kurulu
+        Start-Process -FilePath (Join-Path $kurulu 'AdaptiveDPI.cmd') -ArgumentList '/konsol' -WorkingDirectory $kurulu
         exit 0
     }
+    if ($kod -eq 2) { Write-Renkli 'Yeni sürüm yok.'; return }
+    if ($kod -notin 0,20) { Write-Renkli (Get-GdpiIslemHatasi $kod) 'Red'; return }
     if ($kod -eq 20 -and $G.Url -and (Read-Onay 'Sürüm sayfası tarayıcıda açılsın mı?')) { Start-Process $G.Url }
 }
 
@@ -229,6 +222,8 @@ function Invoke-Guncelleme {
     $g = Get-GdpiSonSurum -Zorla
     if (-not $g) {
         Write-Renkli 'Yayımlanmış bir sürüm bulunamadı ya da GitHub''a ulaşılamadı.' 'Yellow'
+    } elseif (-not $g.Dogrulandi) {
+        Write-Renkli "Sürüm doğrulanamadı. Son başarılı kontrol: $(Get-GdpiSonKontrolMetni $g)." 'Yellow'
     } elseif ($g.Yeni) {
         Write-Renkli "Yeni sürüm var: $($g.Surum)" 'Green'
         if (Read-Onay 'Şimdi güncellensin mi?') { Install-Guncelleme $g }
@@ -258,6 +253,7 @@ function Invoke-KapsamDegistir {
     if (-not $yeni) { return }
     Set-GdpiKapsamTercihi $yeni
     Write-Renkli "Kapsam: $($kapsamAdlari[$yeni])" 'Green'
+    if (Test-GdpiKullaniciDurdurdu) { Write-Renkli 'Başlat seçeneğini kullandığınızda uygulanacak.'; return }
     if (Read-Onay 'Bu ağ için şimdi yeniden ayarlansın mı? (değişiklik ancak böyle geçerli olur)') {
         [void](Invoke-Betik 'oto_baslat.ps1' @('-Yeniden'))
     }

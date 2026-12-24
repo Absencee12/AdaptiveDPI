@@ -37,8 +37,8 @@ Out-Baslik '2. GoodbyeDPI'
 $proc = @(Get-GdpiRunning)
 Out-Rapor "Calisan goodbyedpi.exe: $(if ($proc.Count) { ($proc | ForEach-Object { "PID $($_.Id)" }) -join ', ' } else { 'yok' })"
 Out-Rapor "GoodbyeDPI hizmeti: $(Get-GdpiServiceState)"
-$bekciVar = Test-GdpiBekciKurulu
-Out-Rapor "Bekci (zamanlanmis gorev): $(if ($bekciVar) { 'kurulu' } else { 'yok veya gorulemiyor (yonetici degilseniz normal)' })$(if (Test-GdpiKullaniciDurdurdu) { ' - kullanici durdurdu' })"
+$gorevDurumu = Get-GdpiBekciGorevDurumu
+Out-Rapor "Bekci (zamanlanmis gorev): $gorevDurumu$(if (Test-GdpiKullaniciDurdurdu) { ' - kullanici durdurdu' })"
 foreach ($s in @(Get-GdpiBilinenSorunlar)) { Out-Rapor "SORUN: $s" 'Red'; $oneriler.Add($s) }
 if (-not (Test-Path (Get-GdpiExe))) { Out-Rapor "goodbyedpi.exe BULUNAMADI: $(Get-GdpiExe)" 'Red'; $oneriler.Add('goodbyedpi.exe silinmis; antivirus dislamalarina klasoru ekleyip ZIP''i yeniden cikarin.') }
 if ($proc.Count) { Out-Rapor 'NOT: GoodbyeDPI acik. Asagidaki sonuclar GoodbyeDPI ACIKKEN olculmustur.' 'Yellow' }
@@ -70,8 +70,8 @@ foreach ($c in $Global:GdpiDnsV4) {
     $tablo += [pscustomobject]@{ Aday = $etiket; Sonuc = $ok }
     $cevaplar[$etiket] = $r
 }
-$secim = Select-GdpiDns $tablo $adlar
-if ($secim.Cozulemeyen.Count) { Out-Rapor "Hicbir sunucunun cozemedigi adresler (liste hatasi olabilir): $($secim.Cozulemeyen -join ', ')" 'Yellow' }
+$secim = Select-GdpiDns $tablo $adlar @($hedef.Testler | Where-Object { $_.Ornek } | ForEach-Object { $_.Ad })
+if ($secim.Cozulemeyen.Count) { Out-Rapor "Aday DNS seciminde eksik kalan adresler: $($secim.Cozulemeyen -join ', ')" 'Yellow' }
 if ($secim.Secilen) { Out-Rapor "Onerilen DNS: $($secim.Secilen)" 'Green' }
 else { Out-Rapor 'Hicbir DNS sunucusuna ulasilamadi.' 'Red'; $oneriler.Add('Ag standart disi DNS portlarini engelliyor olabilir.') }
 
@@ -114,7 +114,12 @@ try {
 Out-Baslik '6. Hedeflere erisim (TLS el sikismasi)'
 $adIpler = @{}
 foreach ($n in $adlar) { $adIpler[$n] = @() }
-if ($secim.Secilen) { $r = $cevaplar[$secim.Secilen]; foreach ($n in $adlar) { if ($r.Sonuc.ContainsKey($n)) { $adIpler[$n] = @($r.Sonuc[$n].Ipler) } } }
+if ($secim.Secilen) {
+    $adIpler = Get-GdpiOlcumAdresleri $adlar $cevaplar[$secim.Secilen]
+} else {
+    $adIpler = Get-GdpiOlcumAdresleri $adlar (Resolve-GdpiSistemDns $adlar)
+    Out-Rapor 'Olcum Windows DNS ile yapiliyor.' 'Yellow'
+}
 $tls = Invoke-GdpiAdresTesti $adIpler
 # Engel turu icin: adresin sorunlu ilk IP'si
 $ipler = @{}
@@ -125,11 +130,12 @@ foreach ($n in $adlar) {
         if ($k.Count) { $ipler[$n] = $k[0].Split('=')[0] }
     }
 }
-$engelliSay = 0; $kontrolBozuk = 0
+$engelliSay = 0; $kontrolBozuk = 0; $olculemedi = 0
 foreach ($g in ($hedef.Testler | Group-Object Grup)) {
     Out-Rapor "[$($g.Name)]" 'White'
     foreach ($t in $g.Group) {
         $d = $tls[$t.Ad]
+        if (-not $d -or $d -eq 'DNS_YOK') { $olculemedi++; Out-Rapor "  $($t.Ad) olculemedi" 'Yellow'; continue }
         if ($d -eq 'ACIK') { Out-Rapor ('  {0,-28} acik' -f $t.Ad) 'Green'; continue }
         $tur = Get-GdpiEngelTuru $t.Ad $ipler[$t.Ad] $d
         Out-Rapor ('  {0,-28} {1,-12} -> {2}' -f $t.Ad, $d, $tur) 'Yellow'
@@ -143,7 +149,8 @@ Out-Baslik '7. Ozet'
 if ($kontrolBozuk) { $oneriler.Add("Engelli olmamasi gereken $kontrolBozuk kontrol sitesine erisilemiyor: genel bir baglanti sorunu (veya GoodbyeDPI modu siteleri bozuyor) olabilir.") }
 if ($engelliSay -and $proc.Count) { $oneriler.Add("GoodbyeDPI acik oldugu halde $engelliSay adres engelli: oto_baslat.cmd ile bu aga uygun modu yeniden secin (gerekirse -Yeniden).") }
 if ($engelliSay -and -not $proc.Count) { $oneriler.Add("$engelliSay adres engelli: oto_baslat.cmd bu ag icin uygun modu bulur.") }
-if (-not $engelliSay -and -not $kontrolBozuk) { Out-Rapor 'Listedeki tum adreslere erisilebiliyor.' 'Green' }
+if ($olculemedi) { $oneriler.Add("$olculemedi hedef olculemedi. Sonuc eksik.") }
+if ($adlar.Count -and -not $olculemedi -and -not $engelliSay -and -not $kontrolBozuk) { Out-Rapor 'Listedeki tum adreslere erisilebiliyor.' 'Green' }
 foreach ($o in $oneriler) { Out-Rapor "- $o" }
 
 $dosya = Join-Path (Get-GdpiRoot) 'tani_rapor.txt'

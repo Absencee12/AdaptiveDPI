@@ -6,15 +6,14 @@
 #   2. Ikisi de gecici klasore indirilir; ZIP'in ozeti, ozet dosyasindaki satirla karsilastirilir
 #   3. ZIP acilir; icindeki HER dosyanin ozeti ve paketteki surum numarasi kontrol edilir
 #      (antivirusun sildigi ya da bozulmus dosya burada yakalanir, kuruluma dokunmadan)
-#   4. Ancak bundan sonra yeni paketin kur.ps1'i calistirilir (yalnizca degisen dosyalar; site
-#      listesi ve ag profilleri korunur; hata olursa eski hizmet yeniden baslatilir)
+#   4. Yerel kurucu dogrulanmis kaynaklardan kurar. Kurulum basarisizsa onceki durum geri alinir.
 # Not: ozet dosyasi ZIP ile ayni surumden gelir; bozuk/eksik indirmeyi yakalar, imza degildir.
 #
 #   -Hedef <klasor>     Guncellenecek kurulum (verilmezse hizmetin kurulu oldugu klasor)
 #   -ApiUrl / -Onek     Yalnizca test icin (yerel sahte surum sunucusu)
 #
 # Cikis kodu: 0 guncellendi, 2 zaten guncel, 20 pakette indirilebilir dosya yok (sayfa acilmali),
-# 1 hata (kuruluma dokunulmadi ya da kur.ps1 hata verdi).
+# 1 hazirlik hatasi, 3 mesgul, 5 geri alindi, 6 geri alma tamamlanamadi.
 
 param([string]$Hedef, [string]$ApiUrl, [string]$Onek)
 
@@ -28,14 +27,22 @@ if (-not $Hedef) { Write-Satir 'Kalici kurulum bulunamadi; guncellenecek bir sey
 Write-Satir 'Son surum bilgisi aliniyor...' 'DarkGray'
 $p = @{ Zorla = $true }; if ($ApiUrl) { $p.ApiUrl = $ApiUrl }; if ($Onek) { $p.Onek = $Onek }
 $g = Get-GdpiSonSurum @p
-if (-not $g) { Write-Satir 'Surum bilgisi alinamadi (GitHub''a ulasilamadi ya da yayimlanmis surum yok).' 'Red'; exit 1 }
-if (-not $g.Yeni) { Write-Satir "Zaten guncel ($($Global:GdpiSurum); son surum $($g.Surum))." 'Green'; exit 2 }
+if (-not $g -or -not $g.Dogrulandi) {
+    Write-Satir "Surum dogrulanamadi. Son basarili kontrol: $(Get-GdpiSonKontrolMetni $g)." 'Red'
+    Write-GdpiIslemSonucu 'guncelle' 1 'Dogrulanamadi'
+    exit 1
+}
+if (-not $g.Yeni) {
+    Write-Satir "Zaten guncel ($($Global:GdpiSurum); son surum $($g.Surum))." 'Green'
+    Write-GdpiIslemSonucu 'guncelle' 2 'Guncel'
+    exit 2
+}
 if (-not $g.Zip -or -not $g.Ozet) { Write-Satir "Surum $($g.Surum) sayfasinda paket dosyalari bulunamadi." 'Yellow'; exit 20 }
 
-$gecici = Join-Path $env:TEMP "AdaptiveDPI-guncelleme-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$gecici = Join-Path $env:TEMP "AdaptiveDPI-guncelleme-$([guid]::NewGuid().ToString('N'))"
 $kod = 1
 try {
-    New-Item -ItemType Directory -Path $gecici | Out-Null
+    New-Item -ItemType Directory -Path $gecici -ErrorAction Stop | Out-Null
     $zip = Join-Path $gecici $g.ZipAdi
     $ozetYolu = Join-Path $gecici 'ozet.txt'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -61,6 +68,10 @@ try {
         if (-not (Test-Path -LiteralPath $yol)) { throw "Pakette eksik dosya: $d (antivirus silmis olabilir)" }
         if ((Get-FileHash -LiteralPath $yol -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ozet[$d]) { throw "Dosya ozeti tutmuyor: $d" }
     }
+    foreach ($f in Get-ChildItem -LiteralPath $acik -File -Recurse -Force -ErrorAction Stop) {
+        $ad = $f.FullName.Substring($acik.Length + 1).Replace('\','/')
+        if ($ad -notlike 'AdaptiveDPI/*' -or -not $ozet.ContainsKey($ad)) { throw "Ozette olmayan dosya: $ad" }
+    }
     $yeniOrtak = [IO.File]::ReadAllText((Join-Path $paketKok 'araclar\ortak.ps1'))
     if ($yeniOrtak -notmatch "\`$Global:GdpiSurum\s*=\s*'([^']+)'" -or (Compare-GdpiSurum $Matches[1] $g.Surum) -ne 0) {
         throw "Paketteki surum numarasi ($($Matches[1])) surum etiketiyle ($($g.Surum)) ayni degil."
@@ -69,14 +80,15 @@ try {
 
     Write-Host ''
     Write-Satir "Kuruluyor: $Hedef" 'Cyan'
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $paketKok 'araclar\kur.ps1') -Hedef $Hedef
-    $kod = $LASTEXITCODE
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'kur.ps1') -Hedef $Hedef -Kaynak $paketKok -Surum ($g.Surum -replace '^v','') | ForEach-Object { Write-Host $_ }
+    $kod = ConvertTo-GdpiKurulumKodu $LASTEXITCODE
     if ($kod -eq 0) { Write-Host ''; Write-Satir "AdaptiveDPI $($g.Surum) kuruldu." 'Green' }
 } catch {
     Write-Satir "Guncelleme yapilamadi: $($_.Exception.Message)" 'Red'
-    Write-Satir 'Kurulu surume dokunulmadi.' 'Yellow'
     $kod = 1
 } finally {
-    Remove-Item -LiteralPath $gecici -Recurse -Force -ErrorAction SilentlyContinue
+    try { Remove-GdpiIslemDizini $gecici 'AdaptiveDPI-guncelleme-' } catch { Write-Warning $_.Exception.Message }
 }
+$durum = if ($kod -eq 0) { (Get-GdpiHizmet).Durum } else { 'Hata' }
+Write-GdpiIslemSonucu 'guncelle' $kod $durum
 exit $kod

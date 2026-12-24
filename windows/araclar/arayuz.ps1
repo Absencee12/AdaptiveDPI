@@ -44,7 +44,7 @@ function Get-ArayuzDurumu($B) {
         return (& $d 'Ayarlaniyor' 'Ayarlanıyor' 'Arka planda bu ağ için en iyi ayar aranıyor. Birkaç dakika sürebilir.' '#FFD97706' $null $null)
     }
     if ($B.HizmetCalisiyor -or $B.PencereSayisi -gt 0) {
-        return (& $d 'Acik' 'Açık' 'Engelli siteler açılıyor.' '#FF16A34A' 'Durdur' 'durdur')
+        return (& $d 'Acik' 'Açık' 'GoodbyeDPI çalışıyor. Site erişimini aşağıdan kontrol edebilirsiniz.' '#FF16A34A' 'Durdur' 'durdur')
     }
     if ($B.Kurulu -and $B.PortalBekliyor -and -not $B.KullaniciDurdurdu) {
         return (& $d 'Portal' 'İnternet bekleniyor' 'İnternet bağlantısı yok. Ağın giriş sayfası varsa (yurt, kafe, otel) tarayıcıda oturum açın; AdaptiveDPI sonra kendiliğinden başlar.' '#FFD97706' 'Şimdi başlat' 'baslat')
@@ -67,6 +67,8 @@ function Get-ArayuzSiteSonucu([string[]]$Satirlar, [int]$Kod) {
         }
     }
     $renk = switch ($Kod) { 0 { '#FF16A34A' } 10 { '#FFD97706' } default { '#FFDC2626' } }
+    if ($Kod -notin 0,10,11) { $baslik = $null }
+    if ($baslik -match '^Sunucu acik') { $renk = '#FFD97706' }
     if (-not $baslik) { $baslik = 'Kontrol tamamlanamadı'; $aciklama = 'Ayrıntılar için "İşlem ayrıntıları"na bakın.' }
     # site_kontrol'ün ASCII çıktısı yerine pencerede Türkçe karakterli, menüye atıf yapmayan metin
     $ceviri = @(
@@ -270,7 +272,6 @@ function Invoke-Guvenli([scriptblock]$Islem) {
 
 $Script:Gorev = $null
 $Script:YenidenAcilacak = $null
-$Script:ElleKontrol = $false
 $Script:Guncelleme = $null
 $Script:ArkaPlan = New-Object Collections.ArrayList
 $Script:OemKodlama = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
@@ -287,8 +288,8 @@ function Start-Gorev([string]$Kok, [string]$Betik, [string[]]$Arg = @(), [string
     $argStr = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $Kok "araclar\$Betik")`"") + @($Arg | ForEach-Object { if ($_ -match '\s') { "`"$($_ -replace '"', '')`"" } else { $_ } })
     $p = Start-Process powershell.exe -ArgumentList $argStr -WindowStyle Hidden -PassThru -RedirectStandardOutput $cikti -RedirectStandardError $hata
     [void]$p.Handle   # PS 5.1: ExitCode'un sonradan okunabilmesi için tutamaç şimdi alınmalı
-    $Script:Gorev = @{ Proc = $p; Cikti = $cikti; Hata = $hata; Konum = 0L; Artik = ''; Satirlar = New-Object Collections.ArrayList; Deneme = 0; Bitince = $Bitince; Son = $null }
-    Write-ArayuzGunluk "Gorev: $Betik $($Arg -join ' ')"
+    $Script:Gorev = @{ Proc = $p; Cikti = $cikti; Hata = $hata; Konum = 0L; Artik = ''; Satirlar = New-Object Collections.ArrayList; Deneme = 0; Bitince = $Bitince; Son = $null; Sonuc = $null; Islem = [IO.Path]::GetFileNameWithoutExtension($Betik) }
+    Write-ArayuzGunluk "Gorev: $Betik"
     $Script:U.AyrintiKutu.Text = ''
     $Script:U.Ayrinti.Visibility = 'Visible'
     Set-Mesgul $true
@@ -314,6 +315,11 @@ function Read-GorevCiktisi {
 
 function Add-GorevSatiri([string]$s) {
     $g = $Script:Gorev
+    $sonuc = Read-GdpiIslemSonucu $s
+    if ($sonuc) {
+        if ($sonuc.Islem -eq $g.Islem) { $g.Sonuc = $sonuc }
+        return
+    }
     [void]$g.Satirlar.Add($s)
     $Script:U.AyrintiKutu.AppendText("$s`r`n")
     $Script:U.AyrintiKutu.ScrollToEnd()
@@ -331,6 +337,19 @@ function Complete-Gorev {
     Read-GorevCiktisi
     if ($g.Artik) { Add-GorevSatiri $g.Artik; $g.Artik = '' }
     $kod = $g.Proc.ExitCode
+    if ($null -eq $kod -or ($g.Sonuc -and $g.Sonuc.Kod -ne $kod)) { $kod = 1 }
+    if ($kod -eq 0 -and ($g.Islem -in 'kur','guncelle' -or ($g.Islem -eq 'oto_baslat' -and $g.Sonuc -and $g.Sonuc.Durum -eq 'hizmet'))) {
+        try {
+            $h = Get-GdpiHizmet
+            $beklenen = if ($g.Islem -eq 'oto_baslat') { 'Running' } elseif ($g.Sonuc) { $g.Sonuc.Durum }
+            if (-not $h.Bizim -or -not (Get-GdpiKuruluKok) -or $h.Durum -notin 'Running','Stopped' -or
+                ($beklenen -and $beklenen -ne $h.Durum)) { $kod = 4 }
+        } catch {
+            $kod = 4
+            Write-ArayuzGunluk "Hizmet doğrulanamadı: $($_.Exception.Message)"
+        }
+    }
+    $g.Proc.Dispose()
     try { $h = (Get-Content $g.Hata -Raw -ErrorAction SilentlyContinue); if ($h -and $h.Trim()) { $Script:U.AyrintiKutu.AppendText("`r`n$h") } } catch { }
     Remove-Item $g.Cikti, $g.Hata -Force -ErrorAction SilentlyContinue
     $Script:Gorev = $null
@@ -342,7 +361,7 @@ function Complete-Gorev {
 
 function Start-ArkaPlan([string]$Kod, [scriptblock]$Bitince) {
     $ps = [powershell]::Create()
-    [void]$ps.AddScript(". '$(Join-Path $PSScriptRoot 'ortak.ps1')'`n$Kod")
+    [void]$ps.AddScript('param($Yol) . $Yol' + [Environment]::NewLine + $Kod).AddArgument((Join-Path $PSScriptRoot 'ortak.ps1'))
     [void]$Script:ArkaPlan.Add(@{ Ps = $ps; Sonuc = $ps.BeginInvoke(); Bitince = $Bitince })
 }
 
@@ -358,10 +377,16 @@ function Set-Gorunum($D) {
 $Script:Durum = $null
 function Update-Durum {
     if ($Script:Gorev) { return }
-    $h = Get-GdpiHizmet
-    $kurulu = [bool](Get-GdpiKuruluKok)
-    $portal = $false
-    try { $bd = Read-GdpiBekciDurum; if ($bd.PSObject.Properties.Name -contains 'PortalIcinDurduruldu') { $portal = [bool]$bd.PortalIcinDurduruldu } } catch { }
+    try {
+        $h = Get-GdpiHizmet
+        $kurulu = [bool](Get-GdpiKuruluKok)
+    } catch {
+        $Script:Durum = $null
+        $Script:U.AltNot.Visibility = 'Collapsed'
+        Set-Gorunum ([pscustomobject]@{ Baslik = 'Durum alınamadı'; Aciklama = 'Windows hizmeti sorgulanamadı. Birkaç saniye sonra yeniden denenecek.'; Renk = '#FFDC2626'; Dugme = $null })
+        return
+    }
+    $portal = Test-GdpiPortalBekliyor (Read-GdpiBekciDurum)
     $b = [pscustomobject]@{
         Kurulu = $kurulu; HizmetVar = $h.Var; HizmetBizim = $h.Bizim; HizmetCalisiyor = ($h.Bizim -and $h.Durum -eq 'Running')
         PencereSayisi = @(Get-GdpiRunning).Count; KilitMesgul = (Test-GdpiKilitMesgul); KullaniciDurdurdu = (Test-GdpiKullaniciDurdurdu); PortalBekliyor = $portal
@@ -371,7 +396,10 @@ function Update-Durum {
     Set-Gorunum $d
     $not = ''
     if ($d.Kod -in 'Acik', 'Kapali') {
-        if ($kurulu -and (Test-GdpiBekciKurulu)) { $not = 'Açık bıraktığınızda bilgisayar her açılışta kendiliğinden başlar ve ağ değişince kendini yeniden ayarlar.' }
+        $gorevDurumu = if ($kurulu) { Get-GdpiBekciGorevDurumu } else { 'Yok' }
+        if ($gorevDurumu -eq 'Etkin') { $not = 'Açık bıraktığınızda bilgisayar her açılışta kendiliğinden başlar ve ağ değişince kendini yeniden ayarlar.' }
+        elseif ($gorevDurumu -eq 'DevreDisi') { $not = 'Bekçi devre dışı. Otomatik ağ takibi kapalı.' }
+        elseif ($gorevDurumu -eq 'Bilinmiyor') { $not = 'Bekçinin durumu doğrulanamadı.' }
         elseif ($d.Kod -eq 'Acik' -and -not $kurulu) { $not = 'Kurulmadan çalışıyor; bilgisayar yeniden açılınca başlamaz.' }
     }
     $Script:U.AltNot.Text = $not
@@ -408,7 +436,19 @@ function Get-OtoBaslatArgumanlari([switch]$Yeniden) {
 
 function Show-AyarSonucu($Kod, $G) {
     if ($Kod -eq 0) { return }
-    if ($Kod -eq 3) { Show-Mesaj 'Şu an arka planda bir ayarlama sürüyor. Biraz bekleyip tekrar deneyin.'; return }
+    if ($Kod -in 4,5,6) {
+        $mesaj = switch ($Kod) {
+            4 { 'Kalıcı hizmet doğrulanamadı.' }
+            5 { 'Kurulum tamamlanamadı. Önceki durum geri yüklendi.' }
+            6 { 'Geri alma tamamlanamadı. Yedeğin konumunu ve hata nedenini işlem ayrıntılarından kontrol edin.' }
+        }
+        Show-Mesaj $mesaj 'Warning'; return
+    }
+    if ($Kod -eq 3) {
+        if (Test-GdpiKullaniciDurdurdu) { Show-Mesaj 'Siz durdurdunuz. Devam etmek için önce Başlat seçeneğini kullanın.' }
+        else { Show-Mesaj 'Şu an arka planda bir ayarlama sürüyor. Biraz bekleyip tekrar deneyin.' }
+        return
+    }
     if ($G.Son -and $G.Son.Asama -eq 'portal') {
         Show-Mesaj "İnternet bağlantısı yok.`n`nAğın bir giriş sayfası varsa (yurt, kafe, otel) önce tarayıcıda oturum açın, sonra tekrar deneyin." 'Warning'; return
     }
@@ -426,38 +466,34 @@ function Invoke-Baslat([switch]$Yeniden) {
 }
 
 function Invoke-Durdur {
-    if (Test-GdpiKilitMesgul) { Show-Mesaj 'Şu an arka planda bir ayarlama sürüyor. Biraz bekleyip tekrar deneyin.'; return }
-    # Önce işaret: bekçi bu arada çalışırsa yeniden başlatmasın
-    Set-GdpiKullaniciDurdurdu $true
     Set-Mesgul $true
     Set-Gorunum ([pscustomobject]@{ Baslik = 'Durduruluyor'; Aciklama = 'Birkaç saniye…'; Renk = '#FFD97706'; Dugme = $null })
-    Start-ArkaPlan 'Stop-GdpiHepsi' { param($r) Set-Mesgul $false; Update-Durum; if (-not $r) { Show-Mesaj 'Bazı GoodbyeDPI kopyaları durdurulamadı.' 'Warning' } }
+    Start-ArkaPlan 'Stop-GdpiKullanici' { param($r) Set-Mesgul $false; Update-Durum; if (-not $r) { Show-Mesaj 'Durdurma doğrulanamadı. Süren bir işlem varsa bitince tekrar deneyin.' 'Warning' } }
 }
 
 function Invoke-Kur {
     $hedef = $Global:GdpiKurulumDizini
-    if ($kok.TrimEnd('\') -ieq $hedef.TrimEnd('\')) {
-        # Kurulum klasörünün kendisinden açıldı ama hizmet yok (örn. kaldırılmış): bekçi + kısayollar + hizmet
-        try { Install-GdpiBekci (Join-Path $hedef 'araclar\bekci.ps1') } catch { Write-ArayuzGunluk "Bekci kurulamadi: $($_.Exception.Message)" }
-        foreach ($l in $Global:GdpiKisayollar) { try { New-GdpiKisayol $l $hedef } catch { } }
-        Start-Gorev $hedef 'oto_baslat.ps1' @('-Hizmet') 'Kuruluyor' { param($kod, $g) Show-AyarSonucu $kod $g }
-        return
-    }
-    if ((Test-Path $hedef) -and -not (Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)) -and @(Get-ChildItem $hedef -Force).Count) {
+    if ($kok -ine $hedef -and (Test-Path $hedef) -and -not (Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)) -and @(Get-ChildItem $hedef -Force).Count) {
         Show-Mesaj "$hedef klasörü zaten var ve AdaptiveDPI'a ait değil. Klasörü boşaltın ya da başka bir adla değiştirin, sonra tekrar deneyin." 'Warning'; return
     }
     Start-Gorev $kok 'kur.ps1' @('-Hedef', $hedef) 'Kuruluyor' {
         param($kod, $g)
         if ($kod -ne 0) { Show-AyarSonucu $kod $g; return }
-        Show-Mesaj "AdaptiveDPI kuruldu ve çalışıyor.`n`nBundan sonra masaüstündeki ya da Başlat menüsündeki AdaptiveDPI simgesiyle açabilirsiniz. İndirdiğiniz klasörü silebilirsiniz."
-        Restart-Arayuz $Global:GdpiKurulumDizini
+        if ((Get-GdpiHizmet).Durum -ne 'Running') { Show-Mesaj 'Kurulum tamamlandı. Hizmet kapalı.'; return }
+        Show-Mesaj 'AdaptiveDPI kuruldu ve çalışıyor. Masaüstünden ya da Başlat menüsünden açabilirsiniz.'
+        if ($kok -ine $Global:GdpiKurulumDizini) { Restart-Arayuz $Global:GdpiKurulumDizini }
     }
 }
 
 function Invoke-Degistir {
     if (-not (Read-Onay "Bilgisayardaki eski GoodbyeDPI hizmeti kaldırılıp AdaptiveDPI kurulsun mu?")) { return }
     Set-Mesgul $true
-    Start-ArkaPlan 'Uninstall-GdpiKurulum' { param($r) Set-Mesgul $false; Update-Durum; Invoke-Kur }
+    Start-ArkaPlan 'Uninstall-GdpiKurulum -DigerHizmet' {
+        param($r)
+        Set-Mesgul $false; Update-Durum
+        if (-not $r -or (Get-GdpiHizmet).Var) { Show-Mesaj 'Eski hizmet kaldırılamadı.' 'Warning'; return }
+        Invoke-Kur
+    }
 }
 
 function Invoke-AnaDugme {
@@ -473,7 +509,8 @@ function Invoke-AnaDugme {
 function Invoke-SiteKontrol([switch]$Ekle) {
     $site = $Script:U.SiteKutu.Text.Trim()
     if (-not $site) { return }
-    if (-not (ConvertTo-GdpiAlanAdi $site)) { $Script:U.SiteBaslik.Text = 'Bu bir site adresine benzemiyor.'; $Script:U.SiteBaslik.Foreground = New-Firca '#FFDC2626'; $Script:U.SiteAciklama.Text = 'Örnek: www.site.com'; return }
+    $site = ConvertTo-GdpiAlanAdi $site
+    if (-not $site) { $Script:U.SiteBaslik.Text = 'Bu bir site adresine benzemiyor.'; $Script:U.SiteBaslik.Foreground = New-Firca '#FFDC2626'; $Script:U.SiteAciklama.Text = 'Örnek: www.site.com'; return }
     $Script:U.SiteEkle.Visibility = 'Collapsed'
     $Script:U.SiteBaslik.Text = $(if ($Ekle) { 'Listeye ekleniyor ve bu ağ için yeniden ayarlanıyor…' } else { 'Kontrol ediliyor…' })
     $Script:U.SiteBaslik.Foreground = New-Firca '#FF4B5563'
@@ -511,29 +548,31 @@ function Invoke-Guncelle {
     }
     $kurulu = Get-GdpiKuruluKok
     if (-not $kurulu) { if ($g.Url) { Start-Process $g.Url }; return }
-    Start-Gorev $kok 'guncelle.ps1' @('-Hedef', $kurulu) 'Güncelleniyor' {
+    Start-Gorev $kurulu 'guncelle.ps1' @('-Hedef', $kurulu) 'Güncelleniyor' {
         param($kod, $gg)
         switch ($kod) {
             0 { $Script:U.Bant.Visibility = 'Collapsed'; Show-Mesaj 'Güncelleme kuruldu. Pencere yeni sürümle yeniden açılacak.'; Restart-Arayuz (Get-GdpiKuruluKok) }
             2 { $Script:U.Bant.Visibility = 'Collapsed'; Show-Mesaj 'Zaten en son sürümü kullanıyorsunuz.' }
             20 { if ($Script:Guncelleme.Url -and (Read-Onay 'Sürüm dosyaları bulunamadı. Sürüm sayfası tarayıcıda açılsın mı?')) { Start-Process $Script:Guncelleme.Url } }
-            default { Show-Mesaj "Güncelleme yapılamadı; kurulu sürüme dokunulmadı.`n`nAyrıntılar ""İşlem ayrıntıları"" bölümünde." 'Warning' }
+            default { Show-AyarSonucu $kod $gg }
         }
     }
 }
 
 function Test-Guncelleme([switch]$Zorla) {
-    $kod = 'Get-GdpiSonSurum'; if ($Zorla) { $kod += ' -Zorla' }
+    $kod = if ($Zorla) { '[pscustomobject]@{ Elle=$true; Veri=(Get-GdpiSonSurum -Zorla) }' }
+           else { '[pscustomobject]@{ Elle=$false; Veri=(Get-GdpiSonSurum) }' }
     Start-ArkaPlan $kod {
         param($r)
-        $g = $r | Select-Object -First 1
-        if ($Script:ElleKontrol) {
-            $Script:ElleKontrol = $false
+        if (-not $r) { return }
+        $g = $r.Veri
+        if ($r.Elle) {
             if (-not $g) { Show-Mesaj 'GitHub''a ulaşılamadı ya da yayımlanmış sürüm yok.'; return }
+            if (-not $g.Dogrulandi) { Show-Mesaj "Sürüm doğrulanamadı. Son başarılı kontrol: $(Get-GdpiSonKontrolMetni $g)." 'Warning'; return }
             if ($g.Yeni) { Show-GuncellemeBandi $g } else { Show-Mesaj "En son sürümü kullanıyorsunuz ($($Global:GdpiSurum))." }
             return
         }
-        if (Test-GdpiGuncellemeSorulsun $true $g (Get-GdpiAyar 'AtlananSurum' '')) { Show-GuncellemeBandi $g }
+        if (Test-GdpiGuncellemeSorulsun (Get-GdpiGuncellemeIzni) $g (Get-GdpiAyar 'AtlananSurum' '')) { Show-GuncellemeBandi $g }
     }
 }
 
@@ -544,11 +583,11 @@ function Invoke-Kaldir {
     Start-ArkaPlan 'Uninstall-GdpiKurulum' {
         param($r)
         Set-Mesgul $false
+        if (-not $r -or (Get-GdpiHizmet).Var) { Show-Mesaj 'Kaldırma tamamlanamadı. Ayrıntılar arayüz günlüğünde.' 'Warning'; Update-Durum; return }
         $hedef = $Global:GdpiKurulumDizini
         $klasor = Test-Path (Join-Path $hedef $Global:GdpiKurulumIsaretDosyasi)
         if ($klasor -and (Read-Onay "AdaptiveDPI kaldırıldı.`n`nKurulum klasörü ($hedef) de silinsin mi? (Pencere kapanır.)")) {
-            # Pencere kapandıktan sonra sil (bu pencere o klasörden çalışıyor olabilir)
-            Start-Process cmd.exe -ArgumentList "/c timeout /t 3 /nobreak >nul & rmdir /s /q `"$hedef`"" -WindowStyle Hidden
+            Remove-GdpiKurulumKlasoru $hedef
             $w.Close(); return
         }
         Show-Mesaj 'AdaptiveDPI kaldırıldı.'
@@ -577,7 +616,7 @@ $Script:U.GTani.Add_Click({ Invoke-Guvenli {
                 if (Test-Path $r) { Start-Process notepad.exe -ArgumentList "`"$r`"" } else { Show-Mesaj 'Rapor oluşturulamadı.' 'Warning' }
             }
         } })
-$Script:U.GGuncelle.Add_Click({ Invoke-Guvenli { $Script:ElleKontrol = $true; Test-Guncelleme -Zorla } })
+$Script:U.GGuncelle.Add_Click({ Invoke-Guvenli { Test-Guncelleme -Zorla } })
 $Script:U.GKonsol.Add_Click({ Invoke-Guvenli { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path (Get-CalismaKoku) 'araclar\menu.ps1')`"" } })
 $Script:U.GKaldir.Add_Click({ Invoke-Guvenli { Invoke-Kaldir } })
 
@@ -590,6 +629,7 @@ $Script:U.GKapsam.Add_SelectionChanged({ Invoke-Guvenli {
             $yeni = $Script:U.GKapsam.SelectedItem.Tag
             if ($yeni -eq (Get-GdpiKapsamTercihi)) { return }
             Set-GdpiKapsamTercihi $yeni
+            if (Test-GdpiKullaniciDurdurdu) { Show-Mesaj 'Tercih kaydedildi. Başlat seçeneğini kullandığınızda uygulanacak.'; return }
             if (Read-Onay 'Değişiklik bu ağ için yeniden ayarlanınca geçerli olur. Şimdi yeniden ayarlansın mı?') { Invoke-Baslat -Yeniden }
         } })
 
@@ -613,7 +653,10 @@ $zaman.Add_Tick({
                 if ($isKaydi.Sonuc.IsCompleted) {
                     $Script:ArkaPlan.RemoveAt($i)
                     $r = $null
-                    try { $r = $isKaydi.Ps.EndInvoke($isKaydi.Sonuc) } catch { Write-ArayuzGunluk "Arka plan hatasi: $($_.Exception.Message)" }
+                    try {
+                        $r = $isKaydi.Ps.EndInvoke($isKaydi.Sonuc)
+                        if ($isKaydi.Ps.HadErrors) { Write-ArayuzGunluk "Arka plan uyarısı: $($isKaydi.Ps.Streams.Error[0])" }
+                    } catch { Write-ArayuzGunluk "Arka plan hatasi: $($_.Exception.Message)" }
                     $isKaydi.Ps.Dispose()
                     $son = $null; if ($r -and $r.Count) { $son = $r[$r.Count - 1] }
                     $bitince = $isKaydi.Bitince; Invoke-Guvenli { & $bitince $son }

@@ -18,18 +18,18 @@ param([switch]$DryRun)
 . (Join-Path $PSScriptRoot 'ortak.ps1')
 
 $logDosya = Join-Path (Get-GdpiRoot) 'bekci.log'
-Limit-GdpiGunluk $logDosya
+if (-not $DryRun) { Limit-GdpiGunluk $logDosya }
 function Write-Bekci([string]$s) {
     $line = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $s"
     Write-Host $line
-    try { Add-Content -Path $logDosya -Value $line -Encoding UTF8 } catch { }
+    if (-not $DryRun) { Add-Content -LiteralPath $logDosya -Value $line -Encoding UTF8 -ErrorAction Stop }
 }
 # Gizli SYSTEM gorevinde hatalar gorunmez: gunluge yaz.
 trap { Write-Bekci "BEKLENMEYEN HATA: $($_.Exception.Message) (satir $($_.InvocationInfo.ScriptLineNumber))"; exit 1 }
 
 $durum = Read-GdpiBekciDurum
 $simdi = Get-Date
-function Get-Dakika($t) { if (-not $t) { return -1 }; try { return [int](($simdi - [datetime]$t).TotalMinutes) } catch { return -1 } }
+function Get-Dakika($t) { if (-not $t) { return -1 }; try { return [int][Math]::Floor(($simdi - [datetime]$t).TotalMinutes) } catch { return -1 } }
 
 # Ag olaylari ardarda birkac kez tetiklenir; 1 dakikadan sik calisma.
 if (-not $DryRun -and (Get-Dakika $durum.SonCalisma) -ge 0 -and (Get-Dakika $durum.SonCalisma) -lt 1) { exit 0 }
@@ -37,6 +37,7 @@ if (-not $DryRun -and (Get-Dakika $durum.SonCalisma) -ge 0 -and (Get-Dakika $dur
 if (Test-GdpiKilitMesgul) { Write-Bekci 'Bir ayarlama zaten calisiyor; bu tur atlandi.'; exit 0 }
 
 $h = Get-GdpiHizmet
+if (-not $DryRun -and (-not $h.Bizim -or (Test-GdpiKullaniciDurdurdu))) { exit 0 }
 $ag = Get-GdpiAgKimligi
 $kayit = Read-GdpiHizmetKaydi
 
@@ -53,7 +54,9 @@ $girdi = [ordered]@{
     ArdisikBasarisiz     = [int]$durum.ArdisikBasarisiz
     BasarisizAyniAg      = ([bool]$ag -and [bool]$ag.Mac -and "$($durum.BasarisizMac)" -eq "$($ag.Mac)")
 }
-if ($ag -and $kayit) { $girdi.AgFarkli = ([bool]$ag.Mac -and "$($kayit.AgGecidiMac)" -ne "$($ag.Mac)") }
+$girdi.AgFarkli = (-not $kayit -or ($ag -and $ag.Mac -and "$($kayit.AgGecidiMac)" -ne "$($ag.Mac)"))
+$tercih = Get-GdpiKapsamTercihi
+if (-not (Test-GdpiKapsamUygun $tercih ($h.Yol -match '--blacklist'))) { $girdi.AgFarkli = $true }
 
 # Internet testi yalnizca karar icin gerekiyorsa yapilir; bilinen seyrek DNS gecikmesi yuzunden
 # "yok" demeden once 10 sn arayla ikinci kez denenir.
@@ -63,11 +66,12 @@ if ($h.Bizim -and -not $girdi.KullaniciDurdurdu -and $girdi.AgVar) {
     $internetTestEdildi = $true
     $girdi.InternetVar = Test-GdpiInternet
     if (-not $girdi.InternetVar) { Start-Sleep -Seconds 10; $girdi.InternetVar = Test-GdpiInternet }
+    $girdi.KullaniciDurdurdu = Test-GdpiKullaniciDurdurdu
     $karar = Get-GdpiBekciKarari ([pscustomobject]$girdi)
 }
 
 $agMetni = 'yok'
-if ($ag) { $agMetni = "$($ag.Etiket) / $($ag.Mac) / anahtar $($ag.Anahtar)" }
+if ($ag) { $agMetni = "profil $($ag.Anahtar)" }
 $ozet = "hizmet=$($h.Durum) ag=[$agMetni] internet=$($girdi.InternetVar) agFarkli=$($girdi.AgFarkli) -> $($karar.Eylem) ($($karar.Neden))"
 # Her 5 dakikada bir "her sey yolunda" yazmak gunlugu sisirir; yalnizca bir sey yapilacaksa ya da DryRun'da yaz.
 if ($DryRun -or $karar.Eylem -ne 'Hicbir' -or $durum.PortalIcinDurduruldu -or ($internetTestEdildi -and ($girdi.AgFarkli -or -not $girdi.InternetVar))) { Write-Bekci $ozet }
@@ -102,10 +106,12 @@ if ($DryRun) {
 if ($ag) { $durum.SonCalisma = $simdi.ToString('o') }
 
 function Invoke-Ayarla([string]$Neden) {
+    if ((Test-GdpiKullaniciDurdurdu) -or (Test-GdpiBekleme $girdi)) { return }
     Write-Bekci "Ayarlama basliyor ($Neden). Ayrinti: oto_baslat.log"
     $durum.SonAyarlama = (Get-Date).ToString('o')
     Save-GdpiBekciDurum $durum
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'oto_baslat.ps1') -Bekci | Out-Null
+    # Ayni PowerShell is parcaciginda ayni mutex yeniden alinabilir. Alt islem kilit beklemez.
+    & (Join-Path $PSScriptRoot 'oto_baslat.ps1') -Bekci -Hizmet | Out-Null
     $kod = $LASTEXITCODE
     $son = Get-GdpiHizmet
     $k2 = Read-GdpiHizmetKaydi
@@ -120,34 +126,46 @@ function Invoke-Ayarla([string]$Neden) {
     }
 }
 
-switch ($karar.Eylem) {
-    'PortalIcinDurdur' {
-        Write-Bekci 'GoodbyeDPI durduruluyor: giris sayfasinda oturum acilabilsin diye. Internet gelince yeniden baslatilacak.'
-        Stop-GdpiHizmet
-        ipconfig /flushdns | Out-Null
-        $durum.PortalIcinDurduruldu = $true
-    }
-    'Baslat' {
-        try {
-            Start-Service $Global:GdpiHizmetAdi -ErrorAction Stop
+# Saglik olcumu sirasinda kullanici durdurabilsin. Yazma ve hizmet islemleri ayni kilit altinda.
+$kapali = $null
+if ($karar.Eylem -eq 'SaglikKontrol') { $kapali = Test-Saglik }
+$kilit = Enter-GdpiKilit
+if (-not $kilit) { exit 0 }
+try {
+    $sonHizmet = Get-GdpiHizmet
+    if ((Test-GdpiKullaniciDurdurdu) -or -not $sonHizmet.Bizim -or $sonHizmet.Durum -ne $h.Durum -or
+        $h.Yol -ne $sonHizmet.Yol -or (Get-GdpiKapsamTercihi) -ne $tercih) { exit 0 }
+    $sonDurum = Read-GdpiBekciDurum
+    if ($sonDurum.SonCalisma -ne $durum.SonCalisma -and $sonDurum.SonCalisma -and [datetime]$sonDurum.SonCalisma -ge $simdi) { exit 0 }
+    switch ($karar.Eylem) {
+        'PortalIcinDurdur' {
+            Write-Bekci 'GoodbyeDPI durduruluyor: giris sayfasinda oturum acilabilsin diye. Internet gelince yeniden baslatilacak.'
+            Stop-GdpiHizmet
             ipconfig /flushdns | Out-Null
-            Write-Bekci 'Hizmet baslatildi (ayni ag, kayitli ayar). Saglik kontrolu birazdan dogrulayacak.'
-            $durum.SonSaglik = $null
-        } catch { Write-Bekci "Hizmet baslatilamadi: $($_.Exception.Message)"; Invoke-Ayarla 'hizmet baslatilamadi' }
+            $durum.PortalIcinDurduruldu = $true
+        }
+        'Baslat' {
+            try {
+                Start-GdpiHizmet
+                $durum.ArdisikBasarisiz = 0; $durum.BasarisizMac = $null
+                ipconfig /flushdns | Out-Null
+                Write-Bekci 'Hizmet baslatildi (ayni ag, kayitli ayar). Saglik kontrolu birazdan dogrulayacak.'
+                $durum.SonSaglik = $null
+            } catch { Write-Bekci "Hizmet baslatilamadi: $($_.Exception.Message)"; Invoke-Ayarla 'hizmet baslatilamadi' }
+        }
+        'Ayarla' { Invoke-Ayarla $karar.Neden }
+        'SaglikKontrol' {
+            $durum.SonSaglik = $simdi.ToString('o')
+            if ($null -ne $kapali -and $kapali.Count) {
+                $durum.SaglikHata = [int]$durum.SaglikHata + 1
+                Write-Bekci "Saglik kontrolu: acik olmasi gereken adreslerden $($kapali.Count) tanesi kapali ($($kapali -join ', ')); ust uste $($durum.SaglikHata). kez."
+                if ($durum.SaglikHata -ge 2 -and ((Get-Dakika $durum.SonSaglikAyari) -lt 0 -or (Get-Dakika $durum.SonSaglikAyari) -ge 360)) {
+                    $durum.SonSaglikAyari = $simdi.ToString('o')
+                    Invoke-Ayarla 'saglik kontrolu iki kez basarisiz'
+                }
+            } elseif ($null -ne $kapali) { $durum.SaglikHata = 0 }
+        }
     }
-    'Ayarla' { Invoke-Ayarla $karar.Neden }
-    'SaglikKontrol' {
-        $durum.SonSaglik = $simdi.ToString('o')
-        $kapali = Test-Saglik
-        if ($null -ne $kapali -and $kapali.Count) {
-            $durum.SaglikHata = [int]$durum.SaglikHata + 1
-            Write-Bekci "Saglik kontrolu: acik olmasi gereken adreslerden $($kapali.Count) tanesi kapali ($($kapali -join ', ')); ust uste $($durum.SaglikHata). kez."
-            if ($durum.SaglikHata -ge 2 -and ((Get-Dakika $durum.SonSaglikAyari) -lt 0 -or (Get-Dakika $durum.SonSaglikAyari) -ge 360)) {
-                $durum.SonSaglikAyari = $simdi.ToString('o')
-                Invoke-Ayarla 'saglik kontrolu iki kez basarisiz'
-            }
-        } elseif ($null -ne $kapali) { $durum.SaglikHata = 0 }
-    }
-}
-Save-GdpiBekciDurum $durum
+    Save-GdpiBekciDurum $durum
+} finally { $kilit.ReleaseMutex(); $kilit.Dispose() }
 exit 0

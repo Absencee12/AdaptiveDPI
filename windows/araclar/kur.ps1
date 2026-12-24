@@ -1,111 +1,98 @@
-# AdaptiveDPI - kalici kurulum ve guncelleme (menu 3 ve guncelle.ps1 kullanir)
-#
-# Bu betigin bulundugu paketi (bir ust klasor) hedef klasore kopyalar, Baslat menusu kisayolunu
-# ve bekci gorevini kurar, sonra kurulu kopyadan hizmeti ayarlar (oto_baslat -Hizmet).
-# Yalnizca degisen dosyalar kopyalanir. hedefler.txt: kullanici degistirdiyse korunur; hic
-# degistirilmediyse yeni surumun listesi yazilir. Ag profilleri ve ayarlar ProgramData'da durur.
-#
-#   -Hedef <klasor>  Kurulum klasoru (varsayilan C:\AdaptiveDPI)
-#
-# Yonetici gerekir. Cikis kodu: 0 basarili, 1 hata (dosyalar kopyalandiysa oto_baslat'in kodu).
-
-param([string]$Hedef)
-
+# AdaptiveDPI - ilk kurulum veya mevcut kurulumun yerinde guncellenmesi.
+# 0 basari, 1 hazirlik hatasi, 3 mesgul, 5 geri alindi, 6 geri alma tamamlanamadi.
+param([string]$Hedef, [string]$Kaynak, [string]$Surum)
 . (Join-Path $PSScriptRoot 'ortak.ps1')
-function Write-Satir([string]$s, [string]$Renk = 'Gray') { Write-Host $s -ForegroundColor $Renk }
+$ErrorActionPreference = 'Stop'
+$kilit = $null
+$kod = 1
 
-if (-not (Test-GdpiAdmin)) { Write-Satir 'Kurulum icin yonetici gerekir.' 'Red'; exit 1 }
-if (-not $Hedef) { $Hedef = $Global:GdpiKurulumDizini }
-$Hedef = $Hedef.TrimEnd('\')
-$kaynak = (Get-GdpiRoot).TrimEnd('\')
-if ($kaynak -ieq $Hedef) { Write-Satir 'Kaynak ve hedef ayni klasor.' 'Red'; exit 1 }
-if ($Hedef -match '\s') { Write-Satir "Kurulum klasoru bosluk iceremez: $Hedef" 'Red'; exit 1 }
-if ((Test-Path $Hedef) -and -not (Test-Path (Join-Path $Hedef $Global:GdpiKurulumIsaretDosyasi)) -and @(Get-ChildItem $Hedef -Force).Count) {
-    Write-Satir "$Hedef zaten var ve AdaptiveDPI'a ait degil. Klasoru bosaltin veya baska bir adla degistirin." 'Red'; exit 1
-}
-$h = Get-GdpiHizmet
-if ($h.Var -and -not $h.Bizim) { Write-Satir 'Baska bir GoodbyeDPI hizmeti kurulu; once kaldirilmali (menude 5).' 'Red'; exit 1 }
-foreach ($z in 'araclar\ortak.ps1', 'araclar\oto_baslat.ps1', 'araclar\bekci.ps1', 'AdaptiveDPI.cmd', 'hedefler.txt') {
-    if (-not (Test-Path (Join-Path $kaynak $z))) { Write-Satir "Paket eksik: $z" 'Red'; exit 1 }
-}
-if (-not (Test-Path (Join-Path $kaynak 'x86_64\goodbyedpi.exe')) -and -not (Test-Path (Join-Path $kaynak 'x86\goodbyedpi.exe'))) {
-    Write-Satir 'Pakette goodbyedpi.exe yok (antivirus silmis olabilir).' 'Red'; exit 1
-}
-
-# Kopyalanacak dosyalar (koke gore yollar); yalnizca icerigi farkli olanlar kopyalanir
-$ogeler = @('AdaptiveDPI.cmd', 'oto_baslat.cmd', 'tani.cmd', 'BENIOKU.txt', 'LICENSE.txt', 'araclar', 'x86', 'x86_64', 'licenses')
-$dosyalar = @()
-foreach ($o in $ogeler) {
-    $k = Join-Path $kaynak $o
-    if (Test-Path $k -PathType Leaf) { $dosyalar += $o }
-    elseif (Test-Path $k) { $dosyalar += @(Get-ChildItem $k -Recurse -File | ForEach-Object { $_.FullName.Substring($kaynak.Length + 1) }) }
-}
-$degisen = @($dosyalar | Where-Object {
-        $hd = Join-Path $Hedef $_
-        -not (Test-Path $hd) -or (Get-FileHash (Join-Path $kaynak $_)).Hash -ne (Get-FileHash $hd).Hash
-    })
-
-# hedefler.txt: kurulumda yazilan varsayilanin ozeti saklanir; hedefteki dosya hala o ozetteyse
-# kullanici degistirmemistir ve yeni varsayilan yazilabilir.
-$listeHedef = Join-Path $Hedef 'hedefler.txt'
-$listeKaynak = Join-Path $kaynak 'hedefler.txt'
-$varsayilanOzet = Join-Path $Hedef '.hedefler-varsayilan.sha256'
-$listeYaz = $true; $listeKorundu = $false
-if (Test-Path $listeHedef) {
-    $hHedef = (Get-FileHash $listeHedef).Hash
-    $kayitli = $null; if (Test-Path $varsayilanOzet) { $kayitli = "$(Get-Content $varsayilanOzet -TotalCount 1)".Trim() }
-    if ($hHedef -eq (Get-FileHash $listeKaynak).Hash) { $listeYaz = $false }
-    elseif ($kayitli -ne $hHedef) { $listeYaz = $false; $listeKorundu = $true }
-}
-
-# Kopyalama sirasinda bekci ya da menu GoodbyeDPI'i baslatmasin; exe calisirken uzerine yazilamaz.
-$kilit = Enter-GdpiKilit
-if ($null -eq $kilit) { Write-Satir 'Su an bir ayarlama calisiyor (bekci ya da baska bir pencere). Biraz sonra tekrar deneyin.' 'Yellow'; exit 1 }
-$hizmetCalisiyordu = ($h.Bizim -and $h.Durum -eq 'Running')
-$tamam = $false
-try {
-    if ($degisen.Count -or $listeYaz) {
-        if ($h.Bizim -and $h.Durum -ne 'Stopped') { Stop-GdpiHizmet }
-        foreach ($p in @(Get-GdpiRunning)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } }
-        for ($i = 0; $i -lt 20 -and @(Get-GdpiRunning).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
-        if (@(Get-GdpiRunning).Count) { throw 'Calisan goodbyedpi.exe durdurulamadi.' }
-
-        New-Item -ItemType Directory -Force -Path $Hedef | Out-Null
-        foreach ($d in $degisen) {
-            $hd = Join-Path $Hedef $d
-            New-Item -ItemType Directory -Force -Path (Split-Path $hd) | Out-Null
-            Copy-Item -LiteralPath (Join-Path $kaynak $d) -Destination $hd -Force -ErrorAction Stop
+function Test-KurulumPaketi {
+    if ($Hedef -match '\s' -or -not $Hedef -or $Hedef -eq [IO.Path]::GetPathRoot($Hedef).TrimEnd('\')) { throw 'Kurulum yolu gecersiz.' }
+    if ((Test-Path -LiteralPath $Hedef) -and $Kaynak -ine $Hedef -and
+        -not (Test-Path -LiteralPath (Join-Path $Hedef $Global:GdpiKurulumIsaretDosyasi)) -and
+        @(Get-ChildItem -LiteralPath $Hedef -Force).Count) { throw 'Hedef klasor AdaptiveDPI kurulumu degil.' }
+    $mimari = if ([Environment]::Is64BitOperatingSystem) { 'x86_64' } else { 'x86' }
+    $surucu = if ($mimari -eq 'x86_64') { 'WinDivert64.sys' } else { 'WinDivert32.sys' }
+    foreach ($z in 'araclar\ortak.ps1','araclar\oto_baslat.ps1','araclar\arayuz.ps1','araclar\bekci.ps1',
+        'araclar\kur.ps1','araclar\guncelle.ps1','AdaptiveDPI.cmd','hedefler.txt',
+        "$mimari\goodbyedpi.exe","$mimari\WinDivert.dll","$mimari\$surucu") {
+        if (-not [IO.File]::Exists((Join-Path $Kaynak $z))) { throw "Paket eksik: $z" }
+    }
+    $ortak = [IO.File]::ReadAllText((Join-Path $Kaynak 'araclar\ortak.ps1'))
+    if ($ortak.Contains('moduller\')) {
+        foreach ($ad in 'Hedef','Ag','Olcum','Profil','Gunluk','Guncelleme','Hizmet','Bekci','Kurulum') {
+            if (-not [IO.File]::Exists((Join-Path $Kaynak "araclar\moduller\$ad.ps1"))) { throw "Eksik modul: $ad" }
         }
-        if ($listeYaz) { Copy-Item -LiteralPath $listeKaynak -Destination $listeHedef -Force -ErrorAction Stop }
     }
-    if (-not $listeKorundu) { Set-Content -Path $varsayilanOzet -Value (Get-FileHash $listeHedef).Hash -Encoding ASCII }
-    Set-Content -Path (Join-Path $Hedef $Global:GdpiKurulumIsaretDosyasi) -Value "AdaptiveDPI $($Global:GdpiSurum) $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -Encoding ASCII
-    $tamam = $true
-} catch {
-    Write-Satir "Kurulum tamamlanamadi: $($_.Exception.Message)" 'Red'
-} finally {
-    if (-not $tamam -and $hizmetCalisiyordu) {
-        try { Start-Service $Global:GdpiHizmetAdi -ErrorAction Stop; Write-Satir 'Onceki hizmet yeniden baslatildi.' 'Yellow' } catch { }
+    foreach ($f in Get-ChildItem -LiteralPath (Join-Path $Kaynak 'araclar') -Recurse -File -Filter '*.ps1') {
+        $hata = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$hata)
+        if ($hata.Count) { throw "Paket betigi okunamadi: $($f.Name)" }
     }
-    $kilit.ReleaseMutex(); $kilit.Dispose()
-}
-if (-not $tamam) { exit 1 }
-
-Write-Satir "Dosyalar hazir: $Hedef (surum $($Global:GdpiSurum), $($degisen.Count) dosya degisti)" 'Green'
-if ($listeKorundu) { Write-Satir "Not: $listeHedef sizin duzenlemelerinizi iceriyor; KORUNDU (yeni surumun varsayilan listesi uygulanmadi)." 'Yellow' }
-
-# Baslat menusu ve masaustu kisayollari: uygulama penceresini konsolsuz, yonetici olarak acar
-foreach ($l in $Global:GdpiKisayollar) {
-    try { New-GdpiKisayol $l $Hedef; Write-Satir "Kisayol: $l" 'Green' }
-    catch { Write-Satir "Kisayol olusturulamadi ($l): $($_.Exception.Message)" 'Yellow' }
 }
 
-# Bekci, hizmetten ONCE: hizmet boylece "elle baslat" olarak kurulur ve acilista bekciyi bekler.
 try {
-    Install-GdpiBekci (Join-Path $Hedef 'araclar\bekci.ps1')
-    Write-Satir 'Bekci kuruldu: ag degisince otomatik ayar, giris sayfasi korumasi, saatlik saglik kontrolu.' 'Green'
-} catch { Write-Satir "Bekci kurulamadi: $($_.Exception.Message). Hizmet bekcisiz (acilista kendisi baslayarak) kurulacak." 'Yellow' }
-
-Write-Host ''
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Hedef 'araclar\oto_baslat.ps1') -Hizmet
-exit $LASTEXITCODE
+    if (-not (Test-GdpiAdmin)) { throw 'Kurulum icin yonetici gerekir.' }
+    if (-not $Hedef) { $Hedef = $Global:GdpiKurulumDizini }
+    if (-not $Kaynak) { $Kaynak = Get-GdpiRoot }
+    if (-not $Surum) { $Surum = $Global:GdpiSurum }
+    $Hedef = [IO.Path]::GetFullPath($Hedef).TrimEnd('\')
+    $Kaynak = (Resolve-Path -LiteralPath $Kaynak).Path.TrimEnd('\')
+    $kilit = Enter-GdpiKilit
+    if (-not $kilit) { $kod = 3; throw 'Su an baska bir islem suruyor.' }
+    Test-KurulumPaketi
+    $h = Get-GdpiHizmet
+    if ($h.Var -and (-not $h.Bizim -or (ConvertTo-GdpiKurulumKoku $h.Yol) -ine $Hedef)) { throw 'Kurulu hizmet baska bir kopyaya ait.' }
+    if ($h.Var -and $h.Durum -notin 'Running','Stopped') { throw 'Hizmet gecis durumunda. Tekrar deneyin.' }
+    $gorev = Get-GdpiBekciGorevDurumu
+    if ($gorev -eq 'Bilinmiyor') { throw 'Bekci okunamadi.' }
+    $bekciEkle = ($gorev -eq 'Yok' -and (-not $h.Var -or -not $PSBoundParameters.ContainsKey('Kaynak')))
+    $kullaniciDurdurdu = Test-GdpiKullaniciDurdurdu
+    $calismali = -not $kullaniciDurdurdu -and (-not $h.Var -or $h.Durum -eq 'Running')
+    if (@(Get-GdpiRunning).Count -gt [int]($h.Durum -eq 'Running')) { throw 'Once pencere modundaki GoodbyeDPI kopyalarini kapatin.' }
+    $plan = @(New-GdpiPaketPlani $Kaynak $Hedef $Surum)
+    $yeniDizinler = @(Get-GdpiEksikPaketDizinleri $Hedef $plan)
+    $ekler = @($Global:GdpiKisayollar) + @((Get-GdpiHizmetKaydiYolu),(Get-GdpiBekciDurumYolu),
+        (Join-Path $Hedef 'x86\gdpi_blacklist.txt'),(Join-Path $Hedef 'x86_64\gdpi_blacklist.txt'))
+    if (-not $h.Var) {
+        # Ilk kurulum sirasinda baslatici da dosya yazabilir.
+        foreach ($ad in 'oto_baslat.log','oto_baslat.log.1','bekci.log','bekci.log.1') { $ekler += Join-Path $Hedef $ad }
+        $agOnce = Get-GdpiAgKimligi
+        if ($agOnce -and $agOnce.Anahtar) { $ekler += Get-GdpiProfilYolu $agOnce.Anahtar }
+    }
+    $kod = Invoke-GdpiPaketIslemi $plan $h $ekler {
+        if ($h.Durum -eq 'Running') { Stop-GdpiHizmet }
+    } {
+        foreach ($l in $Global:GdpiKisayollar) { New-GdpiKisayol $l $Hedef }
+        if ($bekciEkle) { Install-GdpiBekci (Join-Path $Hedef 'araclar\bekci.ps1') }
+        if ($h.Var) {
+            # Guncelleme tercihleri ve calisan konfigurasyonu degistirmez.
+            if ($calismali) { Start-GdpiHizmet }
+        } else {
+            if ($kullaniciDurdurdu) { throw 'Hizmet kullanici tarafindan durdurulmus. Once Baslat secin.' }
+            & (Join-Path $Hedef 'araclar\oto_baslat.ps1') -Hizmet -Kurulum
+            if ($LASTEXITCODE -ne 0) { throw "Hizmet ayarlanamadi (kod $LASTEXITCODE)." }
+        }
+        $son = Get-GdpiHizmet
+        $beklenen = if ($calismali) { 'Running' } else { 'Stopped' }
+        if (-not $son.Bizim -or $son.Durum -ne $beklenen -or (Get-GdpiKuruluKok) -ine $Hedef) {
+            throw 'Kalici hizmet dogrulanamadi.'
+        }
+    } {
+        if ((Get-GdpiHizmet).Bizim) { Stop-GdpiHizmet }
+        if ($bekciEkle) { Remove-GdpiBekci }
+        if (-not $h.Var -and (Get-GdpiHizmet).Bizim) { Remove-GdpiHizmet }
+    } {
+        Restore-GdpiHizmet $h
+        Remove-GdpiBosPaketDizinleri $yeniDizinler
+    }
+    if ($kod -eq 0) { Write-Host "Kurulum tamamlandi: $Hedef ($Surum). Hizmet: $((Get-GdpiHizmet).Durum)" -ForegroundColor Green }
+} catch {
+    Write-Host "Kurulum tamamlanamadi: $($_.Exception.Message)" -ForegroundColor Red
+    if ($kod -eq 0) { $kod = 1 }
+} finally {
+    if ($kilit) { $kilit.ReleaseMutex(); $kilit.Dispose() }
+}
+$durum = if ($kod -eq 0) { (Get-GdpiHizmet).Durum } else { 'Hata' }
+Write-GdpiIslemSonucu 'kur' $kod $durum
+exit $kod

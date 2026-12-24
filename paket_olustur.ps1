@@ -49,6 +49,8 @@ try {
     foreach ($f in 'AdaptiveDPI.cmd', 'oto_baslat.cmd', 'tani.cmd', 'hedefler.txt') { Copy-Item (Join-Path $win $f) $ust }
     New-Item -ItemType Directory -Path (Join-Path $ust 'araclar') | Out-Null
     foreach ($f in 'ortak.ps1', 'oto_baslat.ps1', 'tani.ps1', 'menu.ps1', 'bekci.ps1', 'site_kontrol.ps1', 'kur.ps1', 'guncelle.ps1', 'arayuz.ps1') { Copy-Item (Join-Path $win "araclar\$f") (Join-Path $ust 'araclar') }
+    foreach ($d in 'moduller', 'testler') { Copy-Item (Join-Path $win "araclar\$d") (Join-Path $ust 'araclar') -Recurse }
+    Copy-Item (Join-Path $win 'araclar\testler.ps1') (Join-Path $ust 'araclar')
     foreach ($d in $ikililer.Keys) {
         New-Item -ItemType Directory -Path (Join-Path $ust $d) | Out-Null
         foreach ($f in $ikililer[$d]) { Copy-Item (Join-Path $Kaynak "$d\$f") (Join-Path $ust $d) }

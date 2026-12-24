@@ -8,38 +8,54 @@ KULLANIM
 --------
 1. Bu klasörü olduğu gibi bir yere çıkarın.
 2. AdaptiveDPI.cmd dosyasına çift tıklayın (yönetici izni ister). AdaptiveDPI penceresi açılır.
-3. "Kur ve başlat" düğmesine basın. Kurulum C:\AdaptiveDPI klasörüne yapılır, ağınız ölçülür
-   (1-2 dakika); masaüstüne ve Başlat menüsüne AdaptiveDPI kısayolu eklenir. Sonra indirdiğiniz
-   klasörü silebilirsiniz. Pencerede tek düğme vardır: Başlat / Durdur. Açık bırakırsanız her
-   açılışta kendiliğinden başlar. Açılmayan siteler, güncelleme ve diğer ayarlar da pencerededir.
+3. İlk kurulumda "Kur ve başlat" düğmesine basın. Uygulama C:\AdaptiveDPI klasörüne
+   kurulur. Ağ ölçümü birkaç dakika sürebilir. Kurulum tamamlanınca masaüstündeki
+   veya Başlat menüsündeki AdaptiveDPI kısayolunu kullanabilirsiniz.
+4. "Durdur" seçimi, güncelleme ve bilgisayarı yeniden başlatma sonrasında da geçerlidir.
+   Uygulamayı tekrar çalıştırmak için "Başlat" düğmesini kullanın.
 
-ESKİ MENÜ (yazı tabanlı): pencerede Gelişmiş > "Eski menüyü aç" ya da "AdaptiveDPI.cmd /konsol".
-Menü seçenekleri:
-     1  Başlat           Bu oturum için. Pencere kapanınca GoodbyeDPI durur.
-     3  Kalıcı kur       C:\AdaptiveDPI klasörüne kopyalar, Windows açılışında otomatik başlar.
-                         Kurulumdan sonra indirdiğiniz klasörü silebilirsiniz.
-     2  Baştan ayarla    Başka bir ağa geçtiyseniz ya da bir şey açılmıyorsa.
-     5  Kaldır           Hizmeti ve sürücü kaydını kaldırır.
-     6  Tanı raporu      Hiçbir şeyi değiştirmeden ağdaki engelleri raporlar.
-     10 Bir site açılmıyor Siteyi dener, engel türünü söyler, gerekirse listeye ekler.
-     11 Güncelleme       Yeni sürüm varsa indirir, doğrular ve kurar (açılışta da sorar).
+ESKİ MENÜ
+---------
+Gelişmiş bölümünde "Eski menüyü aç" seçeneğini kullanın veya AdaptiveDPI.cmd /konsol
+komutunu çalıştırın.
 
-ÖNEMLİ
-------
-- Varsayılan olarak engelli tüm siteler açılır. Bir ağda bu normal siteleri bozarsa o ağda
-  yalnızca hedefler.txt'deki siteler (Discord, Roblox...) açılır; eklemek için menüden 7.
-  Kapsamı menüden 9 ile sabitleyebilirsiniz.
-- Kalıcı kurulumda bekçi, ağ değişince ayarı o ağ için kendisi yeniler. Bir sorun olursa
-  menüden 2'yi seçin.
-- Giriş sayfalı ağlarda (KYK/GSB yurtları, kafe, otel) kalıcı kurulumdaki bekçi, internet
-  yoksa GoodbyeDPI'ı durdurur; oturum açınca (en geç 5 dakikada) yeniden başlatır. Başlat (1)
-  da internet yoksa GoodbyeDPI'ı durdurup giriş yapmanızı söyler.
-- Bazı yurtlarda Discord ses kanalları (UDP) tamamen engelli olabilir; GoodbyeDPI bunu
-  açamaz. Mesajlaşma ve sunucular yine çalışır.
-- Antivirüs goodbyedpi.exe'yi silebilir (WinDivert sürücüsü nedeniyle). Gerekirse klasörü
-  dışlamalara ekleyin. Kaspersky GoodbyeDPI ile çalışmaz.
-- Okul, yurt veya iş yeri ağlarında kullanmadan önce kurumun kurallarını kontrol edin.
-  Kullanımdan doğan sorumluluk kullanıcıya aittir.
+     1  Başlat             Varsa kalıcı hizmeti, yoksa oturumluk kopyayı başlatır.
+     2  Baştan ayarla      Bu ağın kayıtlı ayarını kullanmadan tekrar ölçer.
+     3  Kalıcı kur         İlk kurulumu yapar veya mevcut kopyayı günceller.
+     4  Durdur             Siz tekrar başlatana kadar kapalı tutar.
+     5  Kaldır             Hizmeti, bekçiyi ve bu kuruluma ait sürücü kaydını kaldırır.
+     6  Tanı raporu        Ağ kontrollerinin sonuçlarını gösterir.
+     7  Site listesi       hedefler.txt dosyasını açar.
+     8  Günlük             Son işlemlerin ayrıntılarını gösterir.
+     9  Kapsam             Hangi sitelerin kapsama alınacağını belirler.
+    10  Site kontrolü      Bir alan adını sınar ve uygunsa listeye eklemeyi önerir.
+    11  Güncelleme         Sürümü kontrol eder ve onayınızla günceller.
+
+AYARLAR VE ÖLÇÜMLER
+--------------------
+- "Yalnızca listedeki siteler" seçildiğinde uygulama kapsamı kendiliğinden genişletmez.
+  Çalışan kontrol sitelerini bozan veya zorunlu hedefleri ölçemeyen ayarlar reddedilir.
+  Kayıtlı ayar seçiminizle çelişirse hizmet kapalı kalabilir.
+- Sonuçlarda açık, kapalı ve ölçülemeyen adresler ayrı gösterilir. Son hizmet kontrolü
+  seçilen DNS sunucusunun yanıtlarını kullanır. TLS bağlantısı testi, uygulamanın her
+  özelliğinin çalışacağını garanti etmez.
+- Bekçi etkinse ağ değişikliklerini izler. Ağ bir giriş sayfası bekliyorsa tarayıcıda
+  oturum açın. Bekçi arka arkaya başarısız olan denemeleri giderek daha seyrek yapar.
+  Devre dışı bıraktığınız bekçi görevi güncelleme sırasında etkinleştirilmez.
+- Site kontrolüne bir bağlantı yapıştırdığınızda uygulama yalnızca alan adını kullanır.
+  Ağ profilleri ve yerel ayarlar %ProgramData%\AdaptiveDPI klasöründedir.
+
+GÜNCELLEME VE BAKIM
+-------------------
+- Sürüm doğrulanamazsa son başarılı kontrolün tarihi varsa gösterilir.
+  Güncelleme sırasında hizmetin önceki çalışma durumu ve düzenlediğiniz hedefler.txt korunur.
+  SHA-256 karşılaştırması dosya bütünlüğünü denetler. Yayımcının kimliğini doğrulamaz.
+- Kurulum başarısız olursa uygulama önceki dosyaları ve hizmet ayarlarını geri yüklemeyi
+  dener. Geri alma tamamlanamazsa işlem ayrıntılarında belirtilen yedeği saklayın.
+- Bu klasördeki betikler birlikte çalışır. araclar\moduller klasörünü de koruyun.
+  Çevrimdışı kontrolleri uygulama klasöründe şu komutla çalıştırabilirsiniz.
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\araclar\testler.ps1
+- Kurum veya iş yeri ağlarında ilgili kullanım kurallarına uyun.
 
 LİSANS
 ------
