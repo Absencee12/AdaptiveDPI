@@ -44,7 +44,7 @@ function Test-Site {
 
 function Show-Sonuc($T) {
     Write-Satir "Site      : $ad"
-    Write-Satir "GoodbyeDPI: $(if ($gdpiAcik) { 'acik' } else { 'KAPALI' })"
+    Write-Satir "AdaptiveDPI: $(if ($gdpiAcik) { 'acik' } else { 'KAPALI' })"
     Write-Satir "Windows DNS: $(if ($T.Sis.Ok) { $T.Sis.Ipler -join ', ' } else { $T.Sis.Aciklama })"
     Write-Satir "DoH (engelsiz): $(if ($T.Doh.Ok) { "$($T.Doh.Ipler -join ', ') ($($T.Doh.Saglayici))" } else { 'cevap yok' })"
     if ($T.Durum) { Write-Satir "Baglanti  : $($T.Durum)" }

@@ -44,7 +44,7 @@ function Get-ArayuzDurumu($B) {
         return (& $d 'Ayarlaniyor' 'Ayarlanıyor' 'Arka planda bu ağ için en iyi ayar aranıyor. Birkaç dakika sürebilir.' '#FFD97706' $null $null)
     }
     if ($B.HizmetCalisiyor -or $B.PencereSayisi -gt 0) {
-        return (& $d 'Acik' 'Açık' 'GoodbyeDPI çalışıyor. Site erişimini aşağıdan kontrol edebilirsiniz.' '#FF16A34A' 'Durdur' 'durdur')
+        return (& $d 'Acik' 'Açık' 'AdaptiveDPI çalışıyor. Site erişimini aşağıdan kontrol edebilirsiniz.' '#FF16A34A' 'Durdur' 'durdur')
     }
     if ($B.Kurulu -and $B.PortalBekliyor -and -not $B.KullaniciDurdurdu) {
         return (& $d 'Portal' 'İnternet bekleniyor' 'İnternet bağlantısı yok. Ağın giriş sayfası varsa (yurt, kafe, otel) tarayıcıda oturum açın; AdaptiveDPI sonra kendiliğinden başlar.' '#FFD97706' 'Şimdi başlat' 'baslat')
@@ -577,7 +577,7 @@ function Test-Guncelleme([switch]$Zorla) {
 }
 
 function Invoke-Kaldir {
-    if (-not (Read-Onay "AdaptiveDPI kaldırılsın mı?`n`nGoodbyeDPI durdurulur; hizmet, bekçi, sürücü kaydı ve kısayollar kaldırılır.")) { return }
+    if (-not (Read-Onay "AdaptiveDPI kaldırılsın mı?`n`nUygulama durdurulur; hizmet, bekçi, sürücü kaydı ve kısayollar kaldırılır.")) { return }
     Set-Mesgul $true
     Set-Gorunum ([pscustomobject]@{ Baslik = 'Kaldırılıyor'; Aciklama = 'Birkaç saniye…'; Renk = '#FFD97706'; Dugme = $null })
     Start-ArkaPlan 'Uninstall-GdpiKurulum' {

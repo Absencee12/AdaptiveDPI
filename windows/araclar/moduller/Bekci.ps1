@@ -66,7 +66,7 @@ function Get-GdpiBekciKarariHam($G) {
     if ($G.KullaniciDurdurdu) { return (& $k 'Hicbir' 'kullanici menuden durdurdu') }
     if (-not $G.AgVar) { return (& $k 'Hicbir' 'ag baglantisi yok') }
     if ($G.HizmetCalisiyor) {
-        if (-not $G.InternetVar) { return (& $k 'PortalIcinDurdur' 'GoodbyeDPI acikken internet yok (giris sayfasi olabilir)') }
+        if (-not $G.InternetVar) { return (& $k 'PortalIcinDurdur' 'AdaptiveDPI acikken internet yok (giris sayfasi olabilir)') }
         if ($G.AgFarkli) {
             return (& $k 'Ayarla' 'hizmet baska bir ag icin ayarli')
         }
@@ -131,7 +131,7 @@ function New-GdpiBekciGorevXml([string]$BetikYolu) {
     return @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>AdaptiveDPI: ag degisince GoodbyeDPI ayarini gunceller, giris sayfali aglarda oturum acilana kadar durdurur.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>AdaptiveDPI: ag degisince ayari gunceller, giris sayfali aglarda oturum acilana kadar durdurur.</Description></RegistrationInfo>
   <Triggers>
     <BootTrigger><Enabled>true</Enabled><Delay>PT30S</Delay></BootTrigger>
     <EventTrigger><Enabled>true</Enabled><Delay>PT15S</Delay><Subscription>$sorgu</Subscription></EventTrigger>

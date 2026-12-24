@@ -108,7 +108,7 @@ function Show-Durum {
 function Invoke-Durdur {
     try {
         [void](Stop-GdpiKullanici)
-        Write-Renkli 'GoodbyeDPI durduruldu. Başlat seçeneğini kullanana kadar kapalı kalır.' 'Green'
+        Write-Renkli 'AdaptiveDPI durduruldu. Başlat seçeneğini kullanana kadar kapalı kalır.' 'Green'
     } catch { Write-Renkli "Durdurulamadı: $($_.Exception.Message)" 'Red' }
 }
 
@@ -143,7 +143,7 @@ function Invoke-Kaldir([switch]$Sessiz, [switch]$DigerHizmet) {
     if (-not $Sessiz) {
         $DigerHizmet = (Get-GdpiHizmet).Var -and -not (Get-GdpiHizmet).Bizim
         if ($DigerHizmet) { Write-Renkli 'Başka bir uygulamanın GoodbyeDPI hizmeti kaldırılacak.' 'Yellow' }
-        else { Write-Renkli 'GoodbyeDPI hizmeti, bekçi, bu kuruluma ait sürücü kaydı ve kısayollar kaldırılacak.' }
+        else { Write-Renkli 'AdaptiveDPI hizmeti, bekçi, bu kuruluma ait sürücü kaydı ve kısayollar kaldırılacak.' }
         if (-not (Read-Onay 'Devam edilsin mi?')) { return }
     }
     try {

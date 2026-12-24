@@ -139,7 +139,7 @@ try {
     if ($sonDurum.SonCalisma -ne $durum.SonCalisma -and $sonDurum.SonCalisma -and [datetime]$sonDurum.SonCalisma -ge $simdi) { exit 0 }
     switch ($karar.Eylem) {
         'PortalIcinDurdur' {
-            Write-Bekci 'GoodbyeDPI durduruluyor: giris sayfasinda oturum acilabilsin diye. Internet gelince yeniden baslatilacak.'
+            Write-Bekci 'AdaptiveDPI durduruluyor: giris sayfasinda oturum acilabilsin diye. Internet gelince yeniden baslatilacak.'
             Stop-GdpiHizmet
             ipconfig /flushdns | Out-Null
             $durum.PortalIcinDurduruldu = $true

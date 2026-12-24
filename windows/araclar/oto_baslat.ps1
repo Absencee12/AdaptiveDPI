@@ -113,18 +113,18 @@ try {
             # cikamaz ve giris sayfasinin kendisi acilmaz. Bu yuzden once GoodbyeDPI durdurulup tekrar denenir.
             $acikti = (@(Get-GdpiRunning).Count -gt 0) -or ($hizmetOnce.Var -and $hizmetOnce.Bizim -and $hizmetOnce.Durum -eq 'Running')
             if ($acikti -and -not $DryRun) {
-                Write-Log 'Internet testi basarisiz ve GoodbyeDPI acik. Giris sayfasinin acilabilmesi icin GoodbyeDPI durduruluyor...' 'Yellow'
+                Write-Log 'Internet testi basarisiz ve AdaptiveDPI acik. Giris sayfasinin acilabilmesi icin AdaptiveDPI durduruluyor...' 'Yellow'
                 if ($hizmetOnce.Var -and $hizmetOnce.Bizim) { Stop-GdpiHizmet }
                 Stop-GdpiPencereIslemleri
                 Start-Sleep -Seconds 1
                 ipconfig /flushdns | Out-Null
                 if (Test-GdpiInternet) {
-                    Write-Log 'GoodbyeDPI durdurulunca internet geldi; ayar yeniden olculecek.' 'Yellow'
+                    Write-Log 'AdaptiveDPI durdurulunca internet geldi; ayar yeniden olculecek.' 'Yellow'
                 } else {
                     if ($hizmetOnce.Bizim) {
                         $bd = Read-GdpiBekciDurum; $bd.PortalIcinDurduruldu = $true; Save-GdpiBekciDurum $bd
                     }
-                    Exit-Hata 'GoodbyeDPI durduruldu. Agin giris sayfasi varsa (or. KYK/GSB yurtlarinda wifi.gsb.gov.tr) simdi tarayicidan oturum acin, sonra tekrar baslatin.'
+                    Exit-Hata 'AdaptiveDPI durduruldu. Agin giris sayfasi varsa (or. KYK/GSB yurtlarinda wifi.gsb.gov.tr) simdi tarayicidan oturum acin, sonra tekrar baslatin.'
                 }
             } else {
                 Exit-Hata 'Internet testi basarisiz. Agin giris sayfasi (captive portal) varsa once tarayicidan oturum acin (or. KYK/GSB yurtlarinda wifi.gsb.gov.tr). (Atlamak icin: -PortalAtla)'
@@ -175,7 +175,7 @@ try {
     }
     if (@(Get-GdpiRunning).Count -gt 0) {
         if ($DryRun) {
-            Write-Log 'UYARI: GoodbyeDPI calisiyor; DRY RUN onu durdurmaz. Asagidaki "mevcut durum" GoodbyeDPI acikken olculmustur.' 'Yellow'
+            Write-Log 'UYARI: AdaptiveDPI calisiyor; DRY RUN onu durdurmaz. Asagidaki "mevcut durum" AdaptiveDPI acikken olculmustur.' 'Yellow'
         } else {
             $komutlar = @(Get-GdpiCommandLines)
             Write-Log "$(@(Get-GdpiRunning).Count) calisan GoodbyeDPI kopyasi bulundu, durduruluyor."
@@ -219,7 +219,7 @@ try {
         # Yedek: ag standart disi DNS portlarini kapatmis. GoodbyeDPI DNS yonlendirmesi olmadan, Windows'un
         # DNS'iyle calisir (upstream'in alternative/alternative2/alternative6 betikleri gibi).
         Write-Log 'Hicbir aday DNS sunucusuna ulasilamadi; ag standart disi DNS portlarini engelliyor olabilir.' 'Yellow'
-        Write-Log 'YEDEK: GoodbyeDPI DNS yonlendirmesi OLMADAN, Windows''un DNS ayariyla denenecek.' 'Yellow'
+        Write-Log 'YEDEK: AdaptiveDPI DNS yonlendirmesi OLMADAN, Windows''un DNS ayariyla denenecek.' 'Yellow'
         $dnsCevap = Resolve-GdpiSistemDns $adlar
         $cozulen = @($adlar | Where-Object { $dnsCevap.Sonuc[$_].Ok })
         if ($cozulen.Count -eq 0) { Exit-Hata 'Windows DNS''i de hicbir adresi cozemedi. Internet baglantinizi kontrol edin; ayrinti icin tani.cmd.' }
@@ -230,7 +230,7 @@ try {
         $dnsEngelli = @($bozuk | Where-Object { (Invoke-GdpiDohProbe $_).Ok })
         if ($dnsEngelli.Count) {
             Write-Log "  DNS ENGELI: $($dnsEngelli -join ', ') HTTPS uzerinden (DoH) cozuluyor ama bu agin DNS'i cozmuyor." 'Red'
-            Write-Log '  Bu agda DNS sunucularina da ulasilamadigi icin GoodbyeDPI bu DNS engelini asamaz; bu adresler acilmayacak.' 'Red'
+            Write-Log '  Bu agda DNS sunucularina da ulasilamadigi icin AdaptiveDPI bu DNS engelini asamaz; bu adresler acilmayacak.' 'Red'
             Write-Log '  Cozum: Windows ayarlarinda bu ag icin sifreli DNS''i (DNS over HTTPS, or. 1.1.1.1) acin. Giris sayfali aglarda' 'Yellow'
             Write-Log '  bunu oturum ACTIKTAN sonra yapin; aksi halde giris sayfasi acilmayabilir.' 'Yellow'
         }
@@ -336,9 +336,9 @@ try {
                 $kayitliEngelli = @()
                 foreach ($a in 'Acilan', 'HalaEngelli') { if ($profil.PSObject.Properties.Name -contains $a) { $kayitliEngelli += @($profil.$a | Where-Object { $_ }) } }
                 $once = ConvertTo-GdpiTahminiOnce $ps $kayitliEngelli
-                Write-Log '  Kayitli ayar tum adresleri acti; GoodbyeDPI kapaliyken olcum gerekmedi (engelli adresler kayittan).' 'Green'
+                Write-Log '  Kayitli ayar tum adresleri acti; AdaptiveDPI kapaliyken olcum gerekmedi (engelli adresler kayittan).' 'Green'
             } else {
-                Write-Log '  Kayitli ayar bazi adresleri acmadi; GoodbyeDPI kapaliyken olcum yapilip sonuc ona gore degerlendirilecek.' 'Yellow'
+                Write-Log '  Kayitli ayar bazi adresleri acmadi; AdaptiveDPI kapaliyken olcum yapilip sonuc ona gore degerlendirilecek.' 'Yellow'
                 Stop-GdpiPencereIslemleri
                 ipconfig /flushdns | Out-Null
             }
@@ -350,8 +350,8 @@ try {
 
     # --- 4. GoodbyeDPI kapaliyken olcum -------------------------------------------
     if ($null -eq $once) {
-        $baslik = 'GoodbyeDPI kapaliyken adresler olculuyor'
-        if ($DryRun -and @(Get-GdpiRunning).Count) { $baslik = 'Mevcut durum olculuyor (GoodbyeDPI ACIK)' }
+        $baslik = 'AdaptiveDPI kapaliyken adresler olculuyor'
+        if ($DryRun -and @(Get-GdpiRunning).Count) { $baslik = 'Mevcut durum olculuyor (AdaptiveDPI ACIK)' }
         Write-Log "$baslik..."
         $once = Invoke-GdpiAdresTesti $adIpler
         foreach ($ad in $adlar) { if (-not $once.ContainsKey($ad)) { $once[$ad] = 'DNS_YOK' } }
@@ -479,7 +479,7 @@ try {
     $kapsam = 'yalnizca hedefler.txt''deki siteler'
     if (-not $secilen.Blacklist) { $kapsam = 'tum siteler' }
     Write-Log ''
-    Write-Log "TAMAM. GoodbyeDPI calisiyor ($calismaSekli). Mod: $($secilen.Mod)  DNS: $dnsEtiket  Kapsam: $kapsam" 'Green'
+    Write-Log "TAMAM. AdaptiveDPI calisiyor ($calismaSekli). Mod: $($secilen.Mod)  DNS: $dnsEtiket  Kapsam: $kapsam" 'Green'
     if ($secilen.Olcum.Olculemeyen.Count) { Write-Log "  Olculemedi: $($secilen.Olcum.Olculemeyen -join ', ')" 'Yellow' }
     if ($secilen.Olcum.Acilan.Count) { Write-Log "  Acilan: $($secilen.Olcum.Acilan -join ', ')" 'Green' }
     if ($secilen.Olcum.Kalan.Count) { Write-Log "  Hala engelli: $($secilen.Olcum.Kalan -join ', ')" 'Yellow' }
@@ -498,7 +498,7 @@ try {
             Write-Log "  Bekci etkin degil. Gorev: $(Get-GdpiBekciGorevDurumu), hizmet baslangici: $((Get-GdpiHizmet).Baslangic)." 'Yellow'
         }
     } else {
-        Write-Log '  GoodbyeDPI penceresini kapatirsaniz devre disi kalir.'
+        Write-Log '  AdaptiveDPI penceresini kapatirsaniz devre disi kalir.'
     }
     Write-GdpiIslemSonucu 'oto_baslat' 0 $calismaSekli
     exit 0

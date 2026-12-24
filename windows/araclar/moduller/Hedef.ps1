@@ -54,21 +54,21 @@ function Get-GdpiSiteKarari($T, [bool]$GdpiAcik) {
     }
     if ($T.Durum -eq 'ACIK') {
         if (-not $T.Sis.Ok) {
-            return @{ Kod = 0; Renk = 'Yellow'; Ad = 'Sunucu acik, ama Windows DNS''i adresi bulamiyor (DNS engeli)'; Aciklama = 'Tarayici siteyi bulamayabilir. GoodbyeDPI aciksa menuden 2 ile yeniden ayarlayin; kapaliysa 1 ile baslatin.' }
+            return @{ Kod = 0; Renk = 'Yellow'; Ad = 'Sunucu acik, ama Windows DNS''i adresi bulamiyor (DNS engeli)'; Aciklama = 'Tarayici siteyi bulamayabilir. AdaptiveDPI aciksa menuden 2 ile yeniden ayarlayin; kapaliysa 1 ile baslatin.' }
         }
         return @{ Kod = 0; Renk = 'Green'; Ad = 'ACILIYOR'; Aciklama = 'Site su an erisilebilir. Tarayicida acilmiyorsa onbellegi temizleyip (Ctrl+F5) tekrar deneyin.' }
     }
     switch ($T.Tur) {
         'SNI engeli' {
-            $ek = 'Site adini goren bir filtre baglantiyi kesiyor. GoodbyeDPI bu tur engeli asabilir.'
-            if (-not $GdpiAcik) { $ek += ' GoodbyeDPI su an KAPALI.' } else { $ek += ' Su anki ayar bu siteyi acamiyor.' }
+            $ek = 'Site adini goren bir filtre baglantiyi kesiyor. AdaptiveDPI bu tur engeli asabilir.'
+            if (-not $GdpiAcik) { $ek += ' AdaptiveDPI su an KAPALI.' } else { $ek += ' Su anki ayar bu siteyi acamiyor.' }
             return @{ Kod = 10; Renk = 'Yellow'; Ad = 'SNI ENGELI (atlatilabilir)'; Aciklama = $ek }
         }
         'araya girme (sahte sertifika)' {
-            return @{ Kod = 11; Renk = 'Red'; Ad = 'ARAYA GIRME'; Aciklama = 'Ag bu siteye sahte sertifika veriyor (kurum/okul filtresi ya da antivirus). GoodbyeDPI bunu acamaz.' }
+            return @{ Kod = 11; Renk = 'Red'; Ad = 'ARAYA GIRME'; Aciklama = 'Ag bu siteye sahte sertifika veriyor (kurum/okul filtresi ya da antivirus). AdaptiveDPI bunu acamaz.' }
         }
         'IP/baglanti engeli' {
-            return @{ Kod = 11; Renk = 'Red'; Ad = 'IP ENGELI YA DA SITE KAPALI'; Aciklama = 'Sunucuya hicbir sekilde ulasilamiyor. Site kapali olabilir ya da IP adresi engelli; GoodbyeDPI bunu acamaz (VPN gerekir).' }
+            return @{ Kod = 11; Renk = 'Red'; Ad = 'IP ENGELI YA DA SITE KAPALI'; Aciklama = 'Sunucuya hicbir sekilde ulasilamiyor. Site kapali olabilir ya da IP adresi engelli; AdaptiveDPI bunu acamaz (VPN gerekir).' }
         }
         default {
             return @{ Kod = 10; Renk = 'Yellow'; Ad = "Belirsiz ($($T.Durum))"; Aciklama = 'Engel turu kesinlesmedi. Listeye ekleyip yeniden ayarlamak denenebilir.' }

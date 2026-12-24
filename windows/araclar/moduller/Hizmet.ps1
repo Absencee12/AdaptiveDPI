@@ -62,7 +62,7 @@ function Stop-GdpiPencereIslemleri {
         catch { if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) { throw } }
     }
     for ($i = 0; $i -lt 20 -and @(Get-GdpiRunning).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
-    if (@(Get-GdpiRunning).Count) { throw 'GoodbyeDPI durdurulamadi.' }
+    if (@(Get-GdpiRunning).Count) { throw 'AdaptiveDPI durdurulamadi.' }
 }
 
 
@@ -212,9 +212,9 @@ function Set-GdpiHizmetYapisi([string]$Komut, [string]$Aciklama, [string]$Baslan
             $r = Invoke-CimMethod -InputObject $s -MethodName Change -Arguments @{ PathName = $Komut } -ErrorAction Stop
             if ($r.ReturnValue -ne 0) { throw "Hizmet yolu yazilamadi (kod $($r.ReturnValue))." }
         }
-        Set-Service -Name $ad -Description $Aciklama -StartupType $Baslangic -ErrorAction Stop
+        Set-Service -Name $ad -DisplayName 'AdaptiveDPI' -Description $Aciklama -StartupType $Baslangic -ErrorAction Stop
     } else {
-        New-Service -Name $ad -BinaryPathName $Komut -DisplayName 'GoodbyeDPI (AdaptiveDPI)' -Description $Aciklama -StartupType $Baslangic -ErrorAction Stop | Out-Null
+        New-Service -Name $ad -BinaryPathName $Komut -DisplayName 'AdaptiveDPI' -Description $Aciklama -StartupType $Baslangic -ErrorAction Stop | Out-Null
         & sc.exe failure $ad reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
         if ($LASTEXITCODE) { throw "Hizmet kurtarma ayari yazilamadi (kod $LASTEXITCODE)." }
     }
@@ -281,7 +281,7 @@ function Get-GdpiBilinenSorunlar {
         } catch { }
     }
     if (@(Get-Service -Name 'AVP*', 'klif', 'kavfs*' -ErrorAction SilentlyContinue).Count -or @(Get-Process -Name 'avp', 'avpui' -ErrorAction SilentlyContinue).Count) {
-        $s.Add('Kaspersky kurulu: GoodbyeDPI ile birlikte calismadigi bilinir (ag trafigini kendisi de isler).')
+        $s.Add('Kaspersky kurulu: AdaptiveDPI ile birlikte calismadigi bilinir (ag trafigini kendisi de isler).')
     }
     foreach ($ad in 'winws', 'zapret', 'SplitWire', 'byedpi', 'ciadpi') {
         if (@(Get-Process -Name $ad -ErrorAction SilentlyContinue).Count) { $s.Add("Baska bir DPI atlatma araci calisiyor ($ad.exe). Ayni anda iki arac cakisir; birini kapatin.") }
@@ -352,7 +352,7 @@ function Stop-GdpiKullanici {
     if (-not $kilit) { throw 'Bir ayarlama suruyor.' }
     try {
         Set-GdpiKullaniciDurdurdu $true
-        if (-not (Stop-GdpiHepsi)) { throw 'GoodbyeDPI durdurulamadi.' }
+        if (-not (Stop-GdpiHepsi)) { throw 'AdaptiveDPI durdurulamadi.' }
         $h = Get-GdpiHizmet
         if ($h.Bizim -and $h.Baslangic -eq 'Auto') {
             Set-Service -Name $Global:GdpiHizmetAdi -StartupType Manual -ErrorAction Stop
@@ -373,7 +373,7 @@ function Uninstall-GdpiKurulum([switch]$DigerHizmet) {
         }
         $kok = Get-GdpiKuruluKok
         Remove-GdpiBekci
-        if (-not (Stop-GdpiHepsi)) { throw 'GoodbyeDPI kapanmadi. Kaldirma durduruldu.' }
+        if (-not (Stop-GdpiHepsi)) { throw 'AdaptiveDPI kapanmadi. Kaldirma durduruldu.' }
         $sonuc = @(Remove-GdpiWinDivert $kok)
         Remove-GdpiHizmet
         if ((Get-GdpiHizmet).Var) { throw 'Hizmet kaydi hala mevcut.' }

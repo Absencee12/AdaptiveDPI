@@ -33,22 +33,22 @@ if ($net) { Out-Rapor 'Internet testi: OK' }
 else { Out-Rapor 'Internet testi: BASARISIZ - giris sayfasi (captive portal) olabilir' 'Red'; $oneriler.Add('Agin giris sayfasindan oturum acin, sonra tekrar deneyin.') }
 
 # --- 2. GoodbyeDPI ------------------------------------------------------------
-Out-Baslik '2. GoodbyeDPI'
+Out-Baslik '2. AdaptiveDPI'
 $proc = @(Get-GdpiRunning)
 Out-Rapor "Calisan goodbyedpi.exe: $(if ($proc.Count) { ($proc | ForEach-Object { "PID $($_.Id)" }) -join ', ' } else { 'yok' })"
-Out-Rapor "GoodbyeDPI hizmeti: $(Get-GdpiServiceState)"
+Out-Rapor "Hizmet: $(Get-GdpiServiceState)"
 $gorevDurumu = Get-GdpiBekciGorevDurumu
 Out-Rapor "Bekci (zamanlanmis gorev): $gorevDurumu$(if (Test-GdpiKullaniciDurdurdu) { ' - kullanici durdurdu' })"
 foreach ($s in @(Get-GdpiBilinenSorunlar)) { Out-Rapor "SORUN: $s" 'Red'; $oneriler.Add($s) }
 if (-not (Test-Path (Get-GdpiExe))) { Out-Rapor "goodbyedpi.exe BULUNAMADI: $(Get-GdpiExe)" 'Red'; $oneriler.Add('goodbyedpi.exe silinmis; antivirus dislamalarina klasoru ekleyip ZIP''i yeniden cikarin.') }
-if ($proc.Count) { Out-Rapor 'NOT: GoodbyeDPI acik. Asagidaki sonuclar GoodbyeDPI ACIKKEN olculmustur.' 'Yellow' }
+if ($proc.Count) { Out-Rapor 'NOT: AdaptiveDPI acik. Asagidaki sonuclar AdaptiveDPI ACIKKEN olculmustur.' 'Yellow' }
 
 # --- 3. DNS trafigi yakalaniyor mu ------------------------------------------
 Out-Baslik '3. DNS trafigi yolda yakalaniyor mu? (var olmayan sunucuya sorgu testi)'
 foreach ($port in @(53) + @($Global:GdpiDnsV4 | ForEach-Object { $_.Port } | Sort-Object -Unique)) {
     $y = Test-GdpiPortYakalaniyor $port
     $kim = ''
-    if ($y) { $kim = $(if ($proc.Count) { ' (GoodbyeDPI yonlendirmesi veya ag)' } else { ' (ag / ISS)' }) }
+    if ($y) { $kim = $(if ($proc.Count) { ' (AdaptiveDPI yonlendirmesi veya ag)' } else { ' (ag / ISS)' }) }
     Out-Rapor ('port {0,-5}: {1}{2}' -f $port, $(if ($y) { 'YAKALANIYOR' } else { 'hayir' }), $kim)
 }
 
@@ -101,10 +101,10 @@ foreach ($n in $adlar) {
         $sistemSorun++
     }
 }
-if ($dnsEngelSayisi) { $oneriler.Add("Bu agin DNS'i $dnsEngelSayisi adresi engelliyor (DoH ile cozuluyor). Bolum 4'te calisan bir DNS sunucusu varsa GoodbyeDPI bunu asar; yoksa Windows'ta sifreli DNS (DoH) acmak gerekir.") }
+if ($dnsEngelSayisi) { $oneriler.Add("Bu agin DNS'i $dnsEngelSayisi adresi engelliyor (DoH ile cozuluyor). Bolum 4'te calisan bir DNS sunucusu varsa AdaptiveDPI bunu asar; yoksa Windows'ta sifreli DNS (DoH) acmak gerekir.") }
 if ($gecici.Count) { Out-Rapor "Gecici hata (tekrar denemede cozuldu): $($gecici -join ', ')" }
 if ($sistemSorun -eq 0) { Out-Rapor "Tum $($adlar.Count) adres duzgun cozuldu." 'Green' }
-elseif (-not $proc.Count) { $oneriler.Add('Windows DNS''i bazi adresleri bozuk cozuyor; GoodbyeDPI''in DNS yonlendirmesi bunu duzeltir.') }
+elseif (-not $proc.Count) { $oneriler.Add('Windows DNS''i bazi adresleri bozuk cozuyor; AdaptiveDPI''in DNS yonlendirmesi bunu duzeltir.') }
 try {
     $eg = (Resolve-DnsName o-o.myaddr.l.google.com -Type TXT -DnsOnly -ErrorAction Stop | Where-Object { $_.Strings } | ForEach-Object { $_.Strings }) -join ' '
     Out-Rapor "Sorgulari disariya ileten sunucu: $eg"
@@ -146,8 +146,8 @@ foreach ($g in ($hedef.Testler | Group-Object Grup)) {
 
 # --- 7. Ozet ------------------------------------------------------------------
 Out-Baslik '7. Ozet'
-if ($kontrolBozuk) { $oneriler.Add("Engelli olmamasi gereken $kontrolBozuk kontrol sitesine erisilemiyor: genel bir baglanti sorunu (veya GoodbyeDPI modu siteleri bozuyor) olabilir.") }
-if ($engelliSay -and $proc.Count) { $oneriler.Add("GoodbyeDPI acik oldugu halde $engelliSay adres engelli: oto_baslat.cmd ile bu aga uygun modu yeniden secin (gerekirse -Yeniden).") }
+if ($kontrolBozuk) { $oneriler.Add("Engelli olmamasi gereken $kontrolBozuk kontrol sitesine erisilemiyor: genel bir baglanti sorunu (veya AdaptiveDPI modu siteleri bozuyor) olabilir.") }
+if ($engelliSay -and $proc.Count) { $oneriler.Add("AdaptiveDPI acik oldugu halde $engelliSay adres engelli: oto_baslat.cmd ile bu aga uygun modu yeniden secin (gerekirse -Yeniden).") }
 if ($engelliSay -and -not $proc.Count) { $oneriler.Add("$engelliSay adres engelli: oto_baslat.cmd bu ag icin uygun modu bulur.") }
 if ($olculemedi) { $oneriler.Add("$olculemedi hedef olculemedi. Sonuc eksik.") }
 if ($adlar.Count -and -not $olculemedi -and -not $engelliSay -and -not $kontrolBozuk) { Out-Rapor 'Listedeki tum adreslere erisilebiliyor.' 'Green' }
