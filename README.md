@@ -162,7 +162,7 @@ AdaptiveDPI şu projelerin üzerine kuruludur:
 - **[GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey)**, Çağrı Taşkın: Türkiye uyarlaması ve betikleri (rehberi: [docs/GoodbyeDPI-Turkey-README.md](docs/GoodbyeDPI-Turkey-README.md))
 - **[WinDivert](https://reqrypt.org/windivert.html)**, basil00: paket yakalama sürücüsü
 
-Bu proje bağımsızdır; yukarıdaki projelerin geliştiricileriyle bir bağlantısı yoktur. Kod [Apache 2.0](LICENSE) lisansıyla dağıtılır; repo geçmişi upstream katkılarını korur.
+Bu proje bağımsızdır; yukarıdaki projelerin geliştiricileriyle bir bağlantısı yoktur. Kod [Apache 2.0](LICENSE) lisansıyla dağıtılır; önceki katkıların tam geçmişi yukarıdaki asıl depolardadır.
 
 ## Yasal uyarı
 

@@ -164,7 +164,7 @@ AdaptiveDPI builds on these projects:
 - **[GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey)** by Çağrı Taşkın: the Turkey adaptation and scripts (guide: [docs/GoodbyeDPI-Turkey-README.md](docs/GoodbyeDPI-Turkey-README.md))
 - **[WinDivert](https://reqrypt.org/windivert.html)** by basil00: the packet capture driver
 
-This project is independent; it has no connection with the developers of the projects above. The code is distributed under the [Apache 2.0](LICENSE) license; the repo history keeps the upstream contributions.
+This project is independent; it has no connection with the developers of the projects above. The code is distributed under the [Apache 2.0](LICENSE) license; the full history of earlier contributions is in the original repositories above.
 
 ## Disclaimer
 
